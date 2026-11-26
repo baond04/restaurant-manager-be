@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Bàn; qrToken in trên mã QR, đổi mã thì QR cũ hết hiệu lực. */
+/** Bàn; khách vào bàn bằng tên bàn (code) in trên bàn, nhân viên xác nhận. */
 @Getter
 @Setter
 @Entity
@@ -26,7 +26,6 @@ public class DiningTable extends AuditableEntity {
 	private Integer seats;
 	private String status = "AVAILABLE";
 	private Boolean isActive = true;
-	private String qrToken;
 	private String shape = "SQUARE";
 	@Column(name = "pos_x")
 	private Integer posX = 0;

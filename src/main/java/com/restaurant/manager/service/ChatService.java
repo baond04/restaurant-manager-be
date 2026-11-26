@@ -57,11 +57,13 @@ public class ChatService {
 	private final UserRepository users;
 	private final StringRedisTemplate redis;
 	private final JdbcTemplate jdbc;
+	private final Lookups lookups;
 	private final AiServiceClient ai;
 
 	public ChatService(ChatSessionRepository sessions, ChatMessageRepository messages, ItemRepository items, CategoryRepository categories,
 			TagRepository tags, DiningTableRepository tables, AreaRepository areas, UserRepository users, StringRedisTemplate redis, JdbcTemplate jdbc,
-			AiServiceClient ai) {
+			AiServiceClient ai, Lookups lookups) {
+		this.lookups = lookups;
 		this.sessions = sessions;
 		this.messages = messages;
 		this.items = items;
@@ -124,10 +126,23 @@ public class ChatService {
 		});
 	}
 
+	/** Hội thoại mới nhất trước, lọc ở máy chủ, phân trang theo con trỏ (bảng tăng theo mỗi lượt khách hỏi). */
 	@Transactional(readOnly = true)
-	public List<ChatSessionResponse> sessions() {
+	public com.restaurant.manager.dto.response.CursorPage<ChatSessionResponse> sessions(com.restaurant.manager.dto.request.ChatQuery f, String cursor, Integer limit) {
 		CurrentUser.get().require("ai:view");
-		return sessions.findAll().stream().map(ChatSessionResponse::of).toList();
+		var s = new com.restaurant.manager.repository.KeysetQuery("chat_sessions c left join users u on u.id = c.customer_id", "c.created_at", "c.id", true).textId()
+				.and("c.feedback = ?", f.feedback()).and("c.added_to_cart = ?", f.addedToCart()).and("c.created_at >= ?", f.from()).and("c.created_at < ?", f.to())
+				.search(f.q(), "c.title", "u.full_name").fetch(jdbc, cursor, limit);
+		var rows = s.inOrder(sessions.findAllById(s.textIds()), ChatSession::getId);
+		var names = lookups.userNames(rows.stream().map(ChatSession::getCustomerId).toList());
+		return new com.restaurant.manager.dto.response.CursorPage<>(rows.stream().map(x -> ChatSessionResponse.of(x, names.get(x.getCustomerId()))).toList(), s.nextCursor());
+	}
+
+	/** Toàn bộ tin nhắn của một hội thoại, cũ trước (quản lý xem lại để đánh giá chất lượng trả lời). */
+	@Transactional(readOnly = true)
+	public List<com.restaurant.manager.dto.response.ChatMessageResponse> messages(String sessionId) {
+		CurrentUser.get().require("ai:view");
+		return messages.findBySessionIdOrderByCreatedAtAscIdAsc(sessionId).stream().map(com.restaurant.manager.dto.response.ChatMessageResponse::of).toList();
 	}
 
 	public Map<String, Object> model() {
@@ -138,7 +153,7 @@ public class ChatService {
 		}
 	}
 
-	/** Huấn luyện lại mô hình gợi ý từ lịch sử gọi món đã thanh toán (view v_interactions). */
+	/** Huấn luyện lại mô hình gợi ý từ lượt gọi món đã thanh toán và đánh giá tốt (view v_interactions, migration V3). */
 	@Transactional(readOnly = true)
 	public Map<String, Object> retrain() {
 		CurrentUser.get().require("ai:manage");

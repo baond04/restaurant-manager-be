@@ -12,6 +12,18 @@ spring:
   servlet:
     multipart:
       max-file-size: 2MB
+  mail: # Gmail: MAIL_USERNAME là địa chỉ Gmail, MAIL_PASSWORD là "mật khẩu ứng dụng" 16 ký tự (không phải mật khẩu đăng nhập)
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true # Gmail cổng 587 bắt buộc STARTTLS
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 server:
   port: 8080
@@ -25,12 +37,33 @@ springdoc:
   show-actuator: true
 
 management:
+  health:
+    mail:
+      enabled: false # máy chủ email chậm hoặc tắt không được làm hệ thống báo "không khỏe"
   endpoints:
     web:
       exposure:
         include: health,info
 
 app:
+  vnpay: # đăng ký sandbox: https://sandbox.vnpayment.vn/devreg/ ; mã và khóa đặt trong deploy/.env
+    tmn-code: ${VNPAY_TMN_CODE:}
+    hash-secret: ${VNPAY_HASH_SECRET:}
+    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+  upload-dir: ${UPLOAD_DIR:uploads} # ảnh món tải lên; Docker gắn volume vào đây
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:no-reply@nhahang.local}} # Gmail chỉ cho gửi từ chính địa chỉ đăng nhập
+  restaurant: # in trên hóa đơn, tạo mã VietQR; đổi bằng biến môi trường khi chạy thật
+    name: ${RESTAURANT_NAME:Nhà Hàng Cam}
+    address: ${RESTAURANT_ADDRESS:Nguyễn Trãi, Thanh Xuân, Hà Nội}
+    phone: ${RESTAURANT_PHONE:024 3765 4321}
+    tax-code: ${RESTAURANT_TAX_CODE:0109999999}
+    bank-id: ${BANK_ID:MB}
+    bank-account: ${BANK_ACCOUNT:0000123456789}
+    account-name: ${BANK_ACCOUNT_NAME:NHA HANG CAM}
+    public-url: ${PUBLIC_URL:http://localhost:5173}
+    webhook-key: ${PAYMENT_WEBHOOK_KEY:}
+    simulate-payment: ${SIMULATE_PAYMENT:false} # tắt: thu ngân kiểm tra app ngân hàng rồi bấm "Đã nhận tiền"
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
   jwt:

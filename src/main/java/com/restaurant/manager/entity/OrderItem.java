@@ -9,7 +9,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Dòng món trong đơn; unitPrice là giá lúc gọi. source = CHATBOT khi khách thêm từ gợi ý AI. */
+/** Dòng món trong đơn (bếp đổi trạng thái); unitPrice là giá lúc gọi. source = CHATBOT khi khách thêm từ gợi ý AI. */
 @Getter
 @Setter
 @Entity
@@ -25,7 +25,9 @@ public class OrderItem extends AuditableEntity {
 	private Integer qty;
 	private Long unitPrice;
 	private String note;
-	private String status = "ORDERED";
+	private String status = "PENDING"; // PENDING → COOKING → READY → SERVED, hoặc CANCELLED
+	private String cancelReason;
+	private java.time.Instant statusAt;
 	private String source = "MENU";
 
 }

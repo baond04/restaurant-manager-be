@@ -3,14 +3,12 @@ package com.restaurant.manager.dto.request;
 
 import com.restaurant.manager.entity.Floor;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa Floor. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record FloorRequest(
-		@NotBlank(groups = OnCreate.class) @Size(max = 60) String name,
-		@NotNull(groups = OnCreate.class) Integer level,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 60) String name,
+		@NotNull(groups = OnCreate.class) @Min(-5) @Max(100) Integer level,
 		Boolean isActive) {
 
 	/** Chép các trường khác null vào entity. */

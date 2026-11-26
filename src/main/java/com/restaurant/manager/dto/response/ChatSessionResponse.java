@@ -8,6 +8,7 @@ import com.restaurant.manager.entity.ChatSession;
 public record ChatSessionResponse(
 		String id,
 		Long customerId,
+		String customerName,
 		Long orderId,
 		String title,
 		Integer turns,
@@ -20,8 +21,14 @@ public record ChatSessionResponse(
 		Long updatedBy) {
 
 	public static ChatSessionResponse of(ChatSession e) {
+		return of(e, null);
+	}
+
+	/** Kèm tên khách cho trang quản lý trợ lý (danh sách tài khoản chỉ còn nhân viên). */
+	public static ChatSessionResponse of(ChatSession e, String customerName) {
 		return new ChatSessionResponse(e.getId(),
 				e.getCustomerId(),
+				customerName,
 				e.getOrderId(),
 				e.getTitle(),
 				e.getTurns(),

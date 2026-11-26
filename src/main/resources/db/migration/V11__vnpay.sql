@@ -1,0 +1,3 @@
+-- Thanh toán qua cổng VNPay (sandbox khi demo): hóa đơn ghi phương thức VNPAY, giao dịch ghi vào payment_events với mã VNPAY-...
+alter table bills drop constraint if exists bills_method_check;
+alter table bills add constraint bills_method_check check (method in ('CASH', 'BANK_TRANSFER', 'CARD', 'VNPAY'));

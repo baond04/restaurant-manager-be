@@ -33,11 +33,12 @@ public class SecurityConfig {
 
 	private static final String[] PUBLIC = {
 			"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/health", "/actuator/info",
-			"/api/v1/auth/**", "/api/v1/table-sessions/**", "/api/v1/chat", "/api/v1/chat/*/feedback", "/api/v1/ai/model" };
-	/** Đọc không cần đăng nhập; service che trường nhạy cảm (mã QR, công thức) theo người gọi. */
+			"/api/v1/auth/**", "/api/v1/table-sessions/**", "/api/v1/chat", "/api/v1/chat/*/feedback", "/api/v1/ai/model",
+			"/api/v1/payments/webhook", "/api/v1/payments/vnpay/**", "/api/v1/invoices/*" };
+	/** Đọc không cần đăng nhập; service che trường nhạy cảm (công thức) theo người gọi. */
 	private static final String[] PUBLIC_READ = {
 			"/api/v1/categories", "/api/v1/tags", "/api/v1/items", "/api/v1/floors", "/api/v1/areas", "/api/v1/tables",
-			"/api/v1/reviews", "/api/v1/reservations/availability" };
+			"/api/v1/reviews", "/api/v1/reservations/availability", "/api/v1/items/*/reviews", "/api/v1/items/stats", "/api/v1/files/*", "/api/v1/settings/public", "/api/v1/vouchers/public" };
 
 	@Bean
 	SecurityFilterChain api(HttpSecurity http, JwtDecoder decoder) throws Exception {

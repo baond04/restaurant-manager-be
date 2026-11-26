@@ -28,5 +28,6 @@ public class InventoryTransaction extends AuditableEntity {
 	private Long unitCost = 0L;
 	private String note;
 	private Long employeeId;
+	private Long orderItemId; // phiếu trừ, hoàn, hao hụt theo dòng món
 
 }

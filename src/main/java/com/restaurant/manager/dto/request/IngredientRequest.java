@@ -4,16 +4,15 @@ import java.math.BigDecimal;
 
 import com.restaurant.manager.entity.Ingredient;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa Ingredient. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record IngredientRequest(
-		@NotBlank(groups = OnCreate.class) @Size(max = 80) String name,
-		@NotBlank(groups = OnCreate.class) @Size(max = 20) String unit,
-		@PositiveOrZero BigDecimal minStock,
-		@PositiveOrZero Long cost) {
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 80) String name,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 20) String unit,
+		@PositiveOrZero @DecimalMax("1000000") BigDecimal minStock,
+		@PositiveOrZero @Max(100_000_000) Long cost,
+		@PositiveOrZero @DecimalMax("1000000") BigDecimal stock) { // chỉ dùng khi tạo: ghi phiếu nhập tồn đầu kỳ
 
 	/** Chép các trường khác null vào entity. */
 	public void applyTo(Ingredient e) {

@@ -17,4 +17,8 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
 	@Query("select x from Bill x where x.id = ?1")
 	Optional<Bill> lockById(Long id);
 
+	Optional<Bill> findByLookupToken(String lookupToken);
+
+	java.util.List<Bill> findByOrderIdIn(java.util.Collection<Long> orderIds);
+
 }

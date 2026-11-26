@@ -37,5 +37,9 @@ public class Bill extends AuditableEntity {
 	private String status = "PAID";
 	private Long cashierId;
 	private Instant paidAt = Instant.now();
+	private String billNo;
+	private String lookupToken;
+	private String voidReason;
+	private Instant voidedAt;
 
 }

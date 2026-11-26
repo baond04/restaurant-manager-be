@@ -92,6 +92,12 @@ public class MenuController {
 		return menu.createItem(req);
 	}
 
+	@io.swagger.v3.oas.annotations.Operation(summary = "Bếp hoặc quản lý báo hết món / có lại món")
+	@PostMapping("/items/{id}/availability")
+	public ItemResponse availability(@PathVariable long id, @RequestBody java.util.Map<String, Boolean> body) {
+		return menu.setAvailable(id, Boolean.TRUE.equals(body.get("available")));
+	}
+
 	@PatchMapping("/items/{id}")
 	public ItemResponse updateItem(@PathVariable long id, @Valid @RequestBody ItemRequest req) {
 		return menu.updateItem(id, req);

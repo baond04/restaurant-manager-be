@@ -8,7 +8,7 @@ import com.restaurant.manager.entity.ServiceRequest;
 
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequest, Long> {
 
-	boolean existsByTableIdAndTypeAndStatusNot(Long tableId, String type, String status);
+	boolean existsByOrderIdAndTypeAndStatusNot(Long orderId, String type, String status);
 
 	@Modifying
 	@Query("update ServiceRequest s set s.status = 'DONE', s.doneAt = CURRENT_TIMESTAMP where s.orderId = ?1 and s.status <> 'DONE'")

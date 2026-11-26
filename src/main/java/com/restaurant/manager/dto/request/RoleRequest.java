@@ -4,13 +4,12 @@ import java.util.Set;
 
 import com.restaurant.manager.entity.Role;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa Role. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record RoleRequest(
 		@NotBlank(groups = OnCreate.class) @Size(max = 40) String code,
-		@NotBlank(groups = OnCreate.class) @Size(max = 100) String name,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 100) String name,
 		@Size(max = 255) String description,
 		Set<String> permissions) {
 

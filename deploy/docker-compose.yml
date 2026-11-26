@@ -11,6 +11,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-restaurant}
       TZ: Asia/Ho_Chi_Minh
     volumes: [pg-data:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5433:5432"]  # xem bằng DBeaver từ chính máy này; 5432 trên máy đã có PostgreSQL khác
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U restaurant"]
       interval: 5s
@@ -44,6 +45,19 @@ services:
       JWT_SECRET: ${JWT_SECRET:?đặt JWT_SECRET trong .env, ít nhất 32 ký tự}
       AI_SERVICE_URL: http://ai:8000
       AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-change-me-internal}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}  # Gmail; điền MAIL_USERNAME, MAIL_PASSWORD trong .env (thiếu thì không gửi được, chỉ ghi log)
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8088}
+      CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8088}  # trình duyệt gửi Origin của FE qua nginx; thiếu dòng này thì đăng nhập bị chặn CORS
+      PAYMENT_WEBHOOK_KEY: ${PAYMENT_WEBHOOK_KEY:-}  # khóa SePay; để trống thì webhook từ chối, chỉ dùng nút giả lập
+      SIMULATE_PAYMENT: ${SIMULATE_PAYMENT:-false}   # true: hiện nút "giả lập ngân hàng báo đã nhận tiền"; mặc định thu ngân tự xác nhận
+      UPLOAD_DIR: /app/uploads
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}        # mã website VNPay sandbox; trống thì ẩn nút VNPay
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}  # lấy đúng vnp_Url trong thư VNPay
+    volumes: [uploads:/app/uploads] # ảnh món tải lên, giữ lại khi dựng lại container
 
   fe:
     build: ../../restaurant-manager-fe
@@ -53,3 +67,4 @@ services:
 volumes:
   pg-data:
   redis-data:
+  uploads:
