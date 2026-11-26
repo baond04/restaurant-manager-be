@@ -34,11 +34,11 @@ public class ServiceRequestController {
 		return requests.list();
 	}
 
-	@Operation(summary = "Khách gửi yêu cầu (gọi nhân viên, tính tiền, báo mở bàn...), xác định bàn bằng mã QR")
+	@Operation(summary = "Khách đã vào bàn gửi yêu cầu (gọi nhân viên, tính tiền, thêm nước...), bàn lấy từ token phiên bàn")
 	@PostMapping("/table-sessions/request")
 	@ResponseStatus(HttpStatus.CREATED)
 	public ServiceRequestResponse create(@RequestBody Map<String, String> body) {
-		return requests.create(body.get("qrToken"), body.get("type"));
+		return requests.create(body.get("type"));
 	}
 
 	@PostMapping("/service-requests/{id}/ack")

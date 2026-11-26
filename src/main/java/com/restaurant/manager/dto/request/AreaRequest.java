@@ -4,23 +4,18 @@ import java.math.BigDecimal;
 
 import com.restaurant.manager.entity.Area;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa Area. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record AreaRequest(
 		@NotNull(groups = OnCreate.class) Long floorId,
-		@NotBlank(groups = OnCreate.class) @Size(max = 60) String name,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 60) String name,
 		@NotNull(groups = OnCreate.class) @Pattern(regexp = "HALL|OUTDOOR|VIP_ROOM|BAR") String type,
-		@PositiveOrZero BigDecimal serviceFeePercent,
-		@PositiveOrZero Long minSpend,
+		@PositiveOrZero @DecimalMax("30") BigDecimal serviceFeePercent,
+		@PositiveOrZero @Max(1_000_000_000) Long minSpend,
 		Boolean isActive,
-		@Positive Integer planW,
-		@Positive Integer planH) {
+		@Positive @Max(3000) Integer planW,
+		@Positive @Max(3000) Integer planH) {
 
 	/** Chép các trường khác null vào entity. */
 	public void applyTo(Area e) {

@@ -6,4 +6,6 @@ import com.restaurant.manager.entity.InventoryTransaction;
 
 public interface InventoryTransactionRepository extends JpaRepository<InventoryTransaction, Long> {
 
+	java.util.List<InventoryTransaction> findByOrderItemIdAndType(Long orderItemId, String type);
+
 }

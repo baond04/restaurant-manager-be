@@ -6,24 +6,18 @@ import java.util.Set;
 import com.restaurant.manager.entity.Item;
 import com.restaurant.manager.entity.RecipeLine;
 
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa Item. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record ItemRequest(
 		@NotNull(groups = OnCreate.class) Long categoryId,
-		@NotBlank(groups = OnCreate.class) @Size(max = 120) String name,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 120) String name,
 		@Size(max = 500) String description,
-		@NotNull(groups = OnCreate.class) @PositiveOrZero Long price,
+		@NotNull(groups = OnCreate.class) @Min(1000) @Max(100_000_000) Long price,
 		@Size(max = 255) String image,
 		Boolean isAvailable,
 		@Min(0) @Max(3) Integer spicyLevel,
-		@Positive Integer prepMinutes,
+		@Positive @Max(240) Integer prepMinutes,
 		Set<Long> tagIds,
 		List<RecipeLine> recipe) {
 

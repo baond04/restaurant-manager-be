@@ -8,10 +8,13 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.restaurant.manager.dto.request.ReservationQuery;
 import com.restaurant.manager.dto.request.ReservationRequest;
+import com.restaurant.manager.dto.response.CursorPage;
 import com.restaurant.manager.dto.response.ReservationResponse;
 import com.restaurant.manager.entity.Area;
 import com.restaurant.manager.entity.DiningTable;
@@ -19,6 +22,7 @@ import com.restaurant.manager.entity.Order;
 import com.restaurant.manager.entity.Reservation;
 import com.restaurant.manager.exception.ApiException;
 import com.restaurant.manager.repository.AreaRepository;
+import com.restaurant.manager.repository.KeysetQuery;
 import com.restaurant.manager.repository.OrderRepository;
 import com.restaurant.manager.repository.ReservationRepository;
 import com.restaurant.manager.repository.UserRepository;
@@ -32,15 +36,22 @@ import com.restaurant.manager.security.CurrentUser;
 public class ReservationService {
 
 	static final Duration SLOT = Duration.ofHours(2);
+	/** Khách tự sửa lượt đặt khi còn ít nhất 2 giờ trước giờ hẹn. */
+	private static final Duration EDIT_BEFORE = Duration.ofHours(2);
 
 	private final ReservationRepository reservations;
 	private final AreaRepository areas;
 	private final OrderRepository orders;
 	private final UserRepository users;
 	private final OrderService orderService;
+	private final JdbcTemplate jdbc;
+
+	private final AuditService audit;
 
 	public ReservationService(ReservationRepository reservations, AreaRepository areas, OrderRepository orders, UserRepository users,
-			OrderService orderService) {
+			OrderService orderService, JdbcTemplate jdbc, AuditService audit) {
+		this.audit = audit;
+		this.jdbc = jdbc;
 		this.reservations = reservations;
 		this.areas = areas;
 		this.orders = orders;
@@ -48,17 +59,23 @@ public class ReservationService {
 		this.orderService = orderService;
 	}
 
-	/** Nhân viên thấy mọi lượt; khách thấy lượt của mình. */
+	/** Phân trang theo con trỏ trên giờ đến. Nhân viên thấy mọi lượt; khách thấy lượt của mình. */
 	@Transactional(readOnly = true)
-	public List<ReservationResponse> list() {
+	public CursorPage<ReservationResponse> page(ReservationQuery f, String cursor, Integer limit) {
 		CurrentUser p = CurrentUser.get();
-		if (p.isStaff() && p.can("reservation:view")) {
-			return reservations.findAll().stream().map(ReservationResponse::of).toList();
+		Long customerId = f.customerId();
+		if (!(p.isStaff() && p.can("reservation:view"))) {
+			if (!p.isCustomer()) {
+				throw ApiException.forbidden();
+			}
+			customerId = p.userId();
 		}
-		if (!p.isCustomer()) {
-			throw ApiException.forbidden();
-		}
-		return reservations.findAll().stream().filter(r -> p.userId().equals(r.getCustomerId())).map(ReservationResponse::of).toList();
+		var s = new KeysetQuery("reservations r", "r.time", "r.id", !"asc".equalsIgnoreCase(f.sort())).and("r.time >= ?", f.from())
+				.and("r.time < ?", f.to()).in("r.status", f.status()).and("r.customer_id = ?", customerId)
+				.and("r.area_id in (select a.id from areas a where a.floor_id = ?)", f.floorId()).search(f.q(), "r.guest_name", "r.guest_phone")
+				.fetch(jdbc, cursor, limit);
+		return new CursorPage<>(s.inOrder(reservations.findAllById(s.ids()), Reservation::getId).stream().map(ReservationResponse::of).toList(),
+				s.nextCursor());
 	}
 
 	@Transactional
@@ -72,7 +89,9 @@ public class ReservationService {
 			limitActive(p, req.guestPhone());
 		}
 		var r = new Reservation();
-		r.setCustomerId(p.isCustomer() ? p.userId() : null);
+		// Nhân viên đặt hộ qua điện thoại: số điện thoại trùng tài khoản khách thì gắn vào tài khoản đó (hiện trong lịch sử đặt bàn)
+		r.setCustomerId(p.isCustomer() ? p.userId()
+				: users.findByPhone(req.guestPhone()).filter(u -> "CUSTOMER".equals(u.getKind())).map(u -> u.getId()).orElse(null));
 		r.setGuestName(p.isCustomer() && req.guestName() == null ? Repos.find(users, p.userId()).getFullName() : req.guestName().trim());
 		r.setGuestPhone(req.guestPhone());
 		r.setTime(req.time());
@@ -83,20 +102,33 @@ public class ReservationService {
 		return ReservationResponse.of(reservations.save(r));
 	}
 
-	/** Nhân viên đổi giờ, số khách, bàn, thông tin liên hệ của lượt còn hiệu lực; kiểm tra lại như khi tạo, bỏ qua chính lượt này. */
+	/**
+	 * Đổi giờ, số khách, bàn, thông tin liên hệ của lượt còn hiệu lực; kiểm tra lại như khi tạo, bỏ qua chính lượt này.
+	 * Nhân viên sửa mọi lượt; khách tự sửa lượt của mình khi còn hơn 2 giờ trước giờ hẹn.
+	 */
 	@Transactional
 	public ReservationResponse update(long id, ReservationRequest req) {
 		CurrentUser p = CurrentUser.get();
-		p.require("reservation:manage");
 		Reservation r = reservations.lockById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy lượt đặt"));
+		boolean staff = p.can("reservation:manage");
+		boolean owner = p.isCustomer() && p.userId().equals(r.getCustomerId());
+		if (!staff && !owner) {
+			throw ApiException.forbidden();
+		}
 		if (!"CONFIRMED".equals(r.getStatus())) {
 			throw ApiException.conflict("Chỉ sửa được lượt đặt đang chờ khách đến");
 		}
-		validate(req, p, true);
+		if (!staff && r.getTime().isBefore(Instant.now().plus(EDIT_BEFORE))) {
+			throw ApiException.conflict("Chỉ tự sửa được trước giờ hẹn hơn 2 giờ. Hãy gọi nhà hàng để đổi.");
+		}
+		validate(req, p, staff);
 		List<Long> ids = req.tableIds().stream().distinct().sorted().toList();
 		r.setAreaId(lockFreeTables(ids, req, r.getId()));
-		r.setGuestName(req.guestName().trim());
+		r.setGuestName(req.guestName() == null || req.guestName().isBlank() ? r.getGuestName() : req.guestName().trim());
 		r.setGuestPhone(req.guestPhone());
+		if (r.getCustomerId() == null) {
+			users.findByPhone(req.guestPhone()).filter(u -> "CUSTOMER".equals(u.getKind())).ifPresent(u -> r.setCustomerId(u.getId()));
+		}
 		r.setTime(req.time());
 		r.setGuestCount(req.guestCount());
 		r.setNote(req.note());
@@ -145,8 +177,19 @@ public class ReservationService {
 		if ("SEATED".equals(status)) {
 			seat(r, p);
 		}
+		if (p.isStaff() && ("CANCELLED".equals(status) || "NO_SHOW".equals(status))) {
+			audit.log("CANCELLED".equals(status) ? "CANCEL" : "NO_SHOW", "reservation", r.getId(), r.getGuestName() + " " + r.getGuestPhone() + ", " + r.getTime());
+		}
 		r.setStatus(status);
 		return ReservationResponse.of(r);
+	}
+
+	/** Giữ bàn 15 phút sau giờ hẹn; quá thì tự đánh dấu không đến (chạy mỗi 5 phút). */
+	@org.springframework.scheduling.annotation.Scheduled(fixedDelay = 300_000, initialDelay = 60_000)
+	@Transactional
+	public void markNoShows() {
+		reservations.findByStatusInAndTimeBetween(List.of("CONFIRMED"), Instant.EPOCH, Instant.now().minus(Duration.ofMinutes(15))) // mọi lượt quá giờ, kể cả khi máy chủ tắt nhiều ngày
+				.forEach(r -> r.setStatus("NO_SHOW"));
 	}
 
 	/** Bàn nào đã có lượt đặt quanh khoảng giờ; không kèm thông tin khách nên trang đặt bàn công khai dùng được. */
@@ -185,6 +228,12 @@ public class ReservationService {
 			throw ApiException.badRequest("Thiếu họ tên");
 		}
 		Instant now = Instant.now();
+		if (req.guestCount() > 60) {
+			throw ApiException.badRequest("Tối đa 60 khách mỗi lượt đặt; đoàn lớn hơn hãy gọi nhà hàng");
+		}
+		if (staff && req.time().isBefore(now.minus(Duration.ofMinutes(15)))) {
+			throw ApiException.badRequest("Giờ đến đã qua");
+		}
 		if (!staff && req.time().isBefore(now.plus(Duration.ofMinutes(30)))) {
 			throw ApiException.badRequest("Cần đặt trước ít nhất 30 phút");
 		}

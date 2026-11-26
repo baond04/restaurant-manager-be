@@ -4,24 +4,19 @@ import java.time.Instant;
 
 import com.restaurant.manager.entity.Voucher;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa Voucher. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record VoucherRequest(
 		@NotBlank(groups = OnCreate.class) @Size(max = 30) String code,
-		@NotBlank(groups = OnCreate.class) @Size(max = 120) String name,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 120) String name,
 		@NotNull(groups = OnCreate.class) @Pattern(regexp = "PERCENT|FIXED") String type,
-		@NotNull(groups = OnCreate.class) @Positive Long value,
-		@PositiveOrZero Long maxDiscount,
+		@NotNull(groups = OnCreate.class) @Positive @Max(100_000_000) Long value,
+		@PositiveOrZero @Max(100_000_000) Long maxDiscount,
 		@PositiveOrZero Long minOrderAmount,
 		@NotNull(groups = OnCreate.class) Instant startAt,
 		@NotNull(groups = OnCreate.class) Instant endAt,
-		@PositiveOrZero Integer usageLimit,
+		@PositiveOrZero @Max(1_000_000) Integer usageLimit,
 		Boolean isActive) {
 
 	/** Chép các trường khác null vào entity. */

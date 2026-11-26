@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 /** Dữ liệu client gửi để tạo hoặc sửa Review. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record ReviewRequest(
 		@NotNull(groups = OnCreate.class) Long itemId,
+		Long orderId,
 		@NotNull(groups = OnCreate.class) @Min(1) @Max(5) Integer rating,
 		@Size(max = 1000) String comment,
 		Boolean hidden) {

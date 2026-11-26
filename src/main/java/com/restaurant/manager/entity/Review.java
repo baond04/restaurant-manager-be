@@ -25,5 +25,9 @@ public class Review extends AuditableEntity {
 	private Integer rating;
 	private String comment;
 	private Boolean hidden = false;
+	private Long orderId;
+	private String reply;
+	private Long repliedBy;
+	private java.time.Instant repliedAt;
 
 }

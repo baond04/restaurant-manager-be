@@ -8,4 +8,10 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
 
 	boolean existsByShiftId(Long shiftId);
 
+	java.util.List<Schedule> findByDateBetween(java.time.LocalDate from, java.time.LocalDate to);
+
+	java.util.List<Schedule> findByEmployeeIdAndDateBetween(Long employeeId, java.time.LocalDate from, java.time.LocalDate to);
+
+	boolean existsByEmployeeIdAndShiftIdAndDateAndIdNot(Long employeeId, Long shiftId, java.time.LocalDate date, Long id);
+
 }

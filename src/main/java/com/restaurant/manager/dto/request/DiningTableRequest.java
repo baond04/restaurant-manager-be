@@ -3,17 +3,13 @@ package com.restaurant.manager.dto.request;
 
 import com.restaurant.manager.entity.DiningTable;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa DiningTable. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record DiningTableRequest(
 		@NotNull(groups = OnCreate.class) Long areaId,
-		@NotBlank(groups = OnCreate.class) @Size(max = 10) String code,
-		@NotNull(groups = OnCreate.class) @Positive Integer seats,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "[A-Za-z0-9-]{1,10}", message = "chỉ gồm chữ không dấu, số, dấu gạch, tối đa 10 ký tự") String code,
+		@NotNull(groups = OnCreate.class) @Positive @Max(40) Integer seats,
 		Boolean isActive,
 		@Pattern(regexp = "ROUND|SQUARE|RECT") String shape,
 		Integer posX,

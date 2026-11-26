@@ -32,7 +32,10 @@ public class MenuService {
 	private final TagRepository tags;
 	private final ItemRepository items;
 
-	public MenuService(CategoryRepository categories, TagRepository tags, ItemRepository items) {
+	private final AuditService audit;
+
+	public MenuService(CategoryRepository categories, TagRepository tags, ItemRepository items, AuditService audit) {
+		this.audit = audit;
 		this.categories = categories;
 		this.tags = tags;
 		this.items = items;
@@ -107,6 +110,7 @@ public class MenuService {
 	public ItemResponse createItem(ItemRequest req) {
 		CurrentUser.get().require(WRITE);
 		Repos.find(categories, req.categoryId());
+		requireRecipe(req, true);
 		var e = new Item();
 		req.applyTo(e);
 		return ItemResponse.of(items.save(e));
@@ -119,8 +123,43 @@ public class MenuService {
 		if (e.getDeletedAt() != null) {
 			throw ApiException.notFound("Món không còn trong thực đơn");
 		}
+		requireRecipe(req, false);
+		Long oldPrice = e.getPrice();
 		req.applyTo(e);
+		if (req.price() != null && !req.price().equals(oldPrice)) {
+			audit.log("CHANGE_PRICE", "item", e.getId(), e.getName() + ": " + oldPrice + "đ → " + e.getPrice() + "đ");
+		}
 		return ItemResponse.of(e);
+	}
+
+	/** Bếp hoặc quản lý báo hết món / có lại món; trợ lý AI không gợi ý món đã hết. */
+	@Transactional
+	public ItemResponse setAvailable(long id, boolean available) {
+		CurrentUser.get().requireAny(java.util.Set.of(WRITE, "kitchen:operate"));
+		Item e = Repos.find(items, id);
+		if (!Boolean.valueOf(available).equals(e.getIsAvailable())) {
+			audit.log(available ? "AVAILABLE" : "SOLD_OUT", "item", e.getId(), (available ? "Mở bán lại " : "Báo hết ") + e.getName());
+		}
+		e.setIsAvailable(available);
+		return ItemResponse.of(e);
+	}
+
+	/** Món phải có công thức (ít nhất một nguyên liệu, lượng > 0) để gọi món là trừ kho. Khi sửa, không gửi recipe thì giữ nguyên. */
+	private static void requireRecipe(ItemRequest req, boolean creating) {
+		if (req.recipe() == null && !creating) {
+			return;
+		}
+		if (req.recipe() == null || req.recipe().isEmpty()) {
+			throw ApiException.badRequest("Món cần ít nhất một nguyên liệu trong công thức");
+		}
+		for (var r : req.recipe()) {
+			if (r.getIngredientId() == null || r.getQty() == null || r.getQty().signum() <= 0) {
+				throw ApiException.badRequest("Mỗi dòng công thức cần nguyên liệu và lượng lớn hơn 0");
+			}
+		}
+		if (req.recipe().stream().map(r -> r.getIngredientId()).distinct().count() < req.recipe().size()) {
+			throw ApiException.badRequest("Một nguyên liệu chỉ ghi một lần trong công thức");
+		}
 	}
 
 	/** Xóa mềm: hóa đơn cũ vẫn tham chiếu được món. */

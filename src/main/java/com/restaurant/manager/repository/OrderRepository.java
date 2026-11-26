@@ -19,6 +19,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
 	Optional<Order> findFirstByTableIdAndStatus(Long tableId, String status);
 
+	java.util.List<Order> findByStatus(String status);
+
+	java.util.List<Order> findByCustomerIdAndStatus(Long customerId, String status);
+
 	boolean existsByTableId(Long tableId);
 
 	boolean existsByOpenedByOrCustomerId(Long openedBy, Long customerId);

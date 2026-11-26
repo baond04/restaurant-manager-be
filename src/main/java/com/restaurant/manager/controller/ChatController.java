@@ -48,8 +48,15 @@ public class ChatController {
 	}
 
 	@GetMapping("/chat-sessions")
-	public List<ChatSessionResponse> sessions() {
-		return chat.sessions();
+	public com.restaurant.manager.dto.response.CursorPage<ChatSessionResponse> sessions(com.restaurant.manager.dto.request.ChatQuery query,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) Integer limit) {
+		return chat.sessions(query, cursor, limit);
+	}
+
+	@GetMapping("/chat-sessions/{id}/messages")
+	public List<com.restaurant.manager.dto.response.ChatMessageResponse> messages(@PathVariable String id) {
+		return chat.messages(id);
 	}
 
 	@Operation(summary = "Tình trạng AI service và mô hình gợi ý")

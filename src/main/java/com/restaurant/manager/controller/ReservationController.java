@@ -15,7 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.restaurant.manager.dto.request.StatusRequest;
+import com.restaurant.manager.dto.request.ReservationQuery;
 import com.restaurant.manager.dto.request.ReservationRequest;
+import com.restaurant.manager.dto.response.CursorPage;
 import com.restaurant.manager.dto.response.ReservationResponse;
 import com.restaurant.manager.service.ReservationService;
 
@@ -34,9 +37,11 @@ public class ReservationController {
 		this.reservations = reservations;
 	}
 
+	@Operation(summary = "Đặt bàn theo giờ đến, phân trang theo con trỏ (sort=asc: sắp tới trước)")
 	@GetMapping
-	public List<ReservationResponse> list() {
-		return reservations.list();
+	public CursorPage<ReservationResponse> list(ReservationQuery query, @RequestParam(required = false) String cursor,
+			@RequestParam(required = false) Integer limit) {
+		return reservations.page(query, cursor, limit);
 	}
 
 	@Operation(summary = "Đặt bàn (cả khách chưa đăng nhập), tự xác nhận nếu bàn trống trong ±2 giờ")
@@ -54,8 +59,8 @@ public class ReservationController {
 
 	@Operation(summary = "Nhận bàn (SEATED), không đến (NO_SHOW), hủy (CANCELLED), hoàn thành (COMPLETED)")
 	@PostMapping("/{id}/status")
-	public ReservationResponse status(@PathVariable long id, @RequestBody Map<String, String> body) {
-		return reservations.setStatus(id, body.get("status"));
+	public ReservationResponse status(@PathVariable long id, @RequestBody StatusRequest body) {
+		return reservations.setStatus(id, body.status());
 	}
 
 	@Operation(summary = "Các bàn đã có lượt đặt quanh khoảng giờ (không kèm thông tin khách)")

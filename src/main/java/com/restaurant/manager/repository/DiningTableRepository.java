@@ -17,7 +17,8 @@ public interface DiningTableRepository extends JpaRepository<DiningTable, Long> 
 	@Query("select x from DiningTable x where x.id = ?1")
 	Optional<DiningTable> lockById(Long id);
 
-	Optional<DiningTable> findByQrTokenAndIsActiveTrue(String qrToken);
+	/** Khách nhập tên bàn khi xin vào bàn: không phân biệt hoa thường. */
+	Optional<DiningTable> findByCodeIgnoreCase(String code);
 
 	boolean existsByCode(String code);
 

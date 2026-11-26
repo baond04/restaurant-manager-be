@@ -8,26 +8,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.restaurant.manager.dto.response.ServiceRequestResponse;
-import com.restaurant.manager.entity.DiningTable;
-import com.restaurant.manager.entity.Order;
 import com.restaurant.manager.entity.ServiceRequest;
 import com.restaurant.manager.exception.ApiException;
-import com.restaurant.manager.repository.OrderRepository;
 import com.restaurant.manager.repository.ServiceRequestRepository;
 import com.restaurant.manager.security.CurrentUser;
 
-/** Yêu cầu của khách tại bàn (gọi nhân viên, tính tiền, thêm nước, báo mở bàn); nhân viên nhận rồi đánh dấu xong. */
+/** Yêu cầu của khách tại bàn (gọi nhân viên, tính tiền, thêm nước); nhân viên nhận rồi đánh dấu xong. */
 @Service
 public class ServiceRequestService {
 
 	private final ServiceRequestRepository requests;
-	private final OrderRepository orders;
-	private final OrderService orderService;
 
-	public ServiceRequestService(ServiceRequestRepository requests, OrderRepository orders, OrderService orderService) {
+	public ServiceRequestService(ServiceRequestRepository requests) {
 		this.requests = requests;
-		this.orders = orders;
-		this.orderService = orderService;
 	}
 
 	@Transactional(readOnly = true)
@@ -40,17 +33,20 @@ public class ServiceRequestService {
 		return requests.findAll().stream().filter(s -> staff || p.orderId().equals(s.getOrderId())).map(ServiceRequestResponse::of).toList();
 	}
 
-	/** Bàn xác định bằng mã QR; mỗi bàn chỉ một yêu cầu cùng loại đang mở để bấm liên tục không làm đầy danh sách. */
+	/** Khách đã vào bàn (token phiên bàn); mỗi đơn chỉ một yêu cầu cùng loại đang mở (yêu cầu cũ của khách trước ở bàn này không chặn khách mới). */
 	@Transactional
-	public ServiceRequestResponse create(String qrToken, String type) {
-		DiningTable t = orderService.tableByQr(qrToken);
-		ApiException.requireOneOf(type, "Loại yêu cầu không hợp lệ", "CALL_STAFF", "REQUEST_BILL", "EXTRA_WATER", "EXTRA_UTENSIL", "OPEN_TABLE", "OTHER");
-		if (requests.existsByTableIdAndTypeAndStatusNot(t.getId(), type, "DONE")) {
+	public ServiceRequestResponse create(String type) {
+		CurrentUser p = CurrentUser.get();
+		if (!p.isGuest()) {
+			throw ApiException.forbidden();
+		}
+		ApiException.requireOneOf(type, "Loại yêu cầu không hợp lệ", "CALL_STAFF", "REQUEST_BILL", "EXTRA_WATER", "EXTRA_UTENSIL", "OTHER", "TRANSFERRED");
+		if (requests.existsByOrderIdAndTypeAndStatusNot(p.orderId(), type, "DONE")) {
 			throw ApiException.conflict("Yêu cầu này đã gửi, nhân viên sẽ đến ngay");
 		}
 		var s = new ServiceRequest();
-		s.setTableId(t.getId());
-		s.setOrderId(orders.findFirstByTableIdAndStatus(t.getId(), "OPEN").map(Order::getId).orElse(null));
+		s.setTableId(p.tableId());
+		s.setOrderId(p.orderId());
 		s.setType(type);
 		return ServiceRequestResponse.of(requests.save(s));
 	}

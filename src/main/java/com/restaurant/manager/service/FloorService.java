@@ -1,7 +1,5 @@
 package com.restaurant.manager.service;
 
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -30,7 +28,6 @@ import com.restaurant.manager.security.CurrentUser;
 public class FloorService {
 
 	private static final String MANAGE = "floor:manage";
-	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final FloorRepository floors;
 	private final AreaRepository areas;
@@ -107,8 +104,7 @@ public class FloorService {
 
 	@Transactional(readOnly = true)
 	public List<DiningTableResponse> tables() {
-		boolean staff = CurrentUser.get().canAny(Set.of("table:view", MANAGE));
-		return tables.findAll().stream().map(DiningTableResponse::of).map(t -> staff ? t : hideQr(t)).toList();
+		return tables.findAll().stream().map(DiningTableResponse::of).toList();
 	}
 
 	@Transactional
@@ -119,7 +115,6 @@ public class FloorService {
 		}
 		var e = new DiningTable();
 		req.applyTo(e);
-		e.setQrToken(newToken());
 		return DiningTableResponse.of(tables.save(e));
 	}
 
@@ -158,17 +153,9 @@ public class FloorService {
 			t.setCode(code);
 			t.setSeats(seats);
 			t.setShape(seats <= 2 ? "ROUND" : seats <= 4 ? "SQUARE" : "RECT");
-			t.setQrToken(newToken());
 			tables.save(t);
 		}
 		return codes;
-	}
-
-	/** Đổi mã QR: mã cũ hết hiệu lực ngay (ví dụ khi ảnh QR bị chụp mang ra ngoài). */
-	@Transactional
-	public void regenerateQr(long tableId) {
-		CurrentUser.get().require(MANAGE);
-		tables.lockById(tableId).orElseThrow(() -> ApiException.notFound("Không tìm thấy bàn")).setQrToken(newToken());
 	}
 
 	@Transactional
@@ -176,21 +163,12 @@ public class FloorService {
 		CurrentUser.get().require("table:operate");
 		ApiException.requireOneOf(status, "Trạng thái không hợp lệ: " + status, "AVAILABLE", "CLEANING", "DISABLED");
 		DiningTable t = tables.lockById(tableId).orElseThrow(() -> ApiException.notFound("Không tìm thấy bàn"));
-		if ("OCCUPIED".equals(t.getStatus())) {
+		// Có khách mà đơn đã thanh toán (chuyển khoản trước khi ăn xong) thì nhân viên được báo "khách đã về"
+		if ("OCCUPIED".equals(t.getStatus()) && orders.findFirstByTableIdAndStatus(tableId, "OPEN").isPresent()) {
 			throw ApiException.conflict("Bàn đang có khách, hãy thanh toán hoặc chuyển bàn trước");
 		}
 		t.setStatus(status);
 	}
 
-	private static DiningTableResponse hideQr(DiningTableResponse t) {
-		return new DiningTableResponse(t.id(), t.areaId(), t.code(), t.seats(), t.status(), t.isActive(), null, t.shape(), t.posX(), t.posY(),
-				t.createdAt(), t.createdBy(), t.updatedAt(), t.updatedBy());
-	}
-
-	static String newToken() {
-		byte[] b = new byte[12];
-		RANDOM.nextBytes(b);
-		return HexFormat.of().formatHex(b); // 24 ký tự hex, không đoán được
-	}
 
 }

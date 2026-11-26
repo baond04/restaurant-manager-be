@@ -42,6 +42,7 @@ public class ScheduleService {
 		CurrentUser.get().require("schedule:manage");
 		var e = new Shift();
 		req.applyTo(e);
+		checkShift(e);
 		return ShiftResponse.of(shifts.save(e));
 	}
 
@@ -50,6 +51,7 @@ public class ScheduleService {
 		CurrentUser.get().require("schedule:manage");
 		Shift e = Repos.find(shifts, id);
 		req.applyTo(e);
+		checkShift(e);
 		return ShiftResponse.of(e);
 	}
 
@@ -62,13 +64,22 @@ public class ScheduleService {
 		shifts.delete(Repos.find(shifts, id));
 	}
 
-	/** Người chỉ có schedule:view_own thì chỉ thấy lịch của mình. */
+	/**
+	 * Lịch trong khoảng ngày [from, to] (mặc định tuần này, tối đa 62 ngày): lịch tăng theo thời gian nên không trả hết.
+	 * Người chỉ có schedule:view_own thì chỉ thấy lịch của mình.
+	 */
 	@Transactional(readOnly = true)
-	public List<ScheduleResponse> schedules() {
+	public List<ScheduleResponse> schedules(java.time.LocalDate from, java.time.LocalDate to) {
 		CurrentUser p = CurrentUser.get();
 		p.requireAny(VIEW);
+		var start = from != null ? from : java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY);
+		var end = to != null ? to : start.plusDays(6);
+		if (end.isBefore(start) || end.isAfter(start.plusDays(62))) {
+			throw ApiException.badRequest("Khoảng ngày không hợp lệ (tối đa 62 ngày)");
+		}
 		boolean all = p.canAny(Set.of("staff:view", "schedule:manage"));
-		return schedules.findAll().stream().filter(s -> all || s.getEmployeeId().equals(p.userId())).map(ScheduleResponse::of).toList();
+		var rows = all ? schedules.findByDateBetween(start, end) : schedules.findByEmployeeIdAndDateBetween(p.userId(), start, end);
+		return rows.stream().map(ScheduleResponse::of).toList();
 	}
 
 	@Transactional
@@ -76,6 +87,7 @@ public class ScheduleService {
 		CurrentUser.get().require("schedule:manage");
 		var e = new Schedule();
 		req.applyTo(e);
+		checkDuplicate(e);
 		return ScheduleResponse.of(schedules.save(e));
 	}
 
@@ -84,6 +96,7 @@ public class ScheduleService {
 		CurrentUser.get().require("schedule:manage");
 		Schedule e = Repos.find(schedules, id);
 		req.applyTo(e);
+		checkDuplicate(e);
 		return ScheduleResponse.of(e);
 	}
 
@@ -91,6 +104,19 @@ public class ScheduleService {
 	public void deleteSchedule(long id) {
 		CurrentUser.get().require("schedule:manage");
 		schedules.delete(Repos.find(schedules, id));
+	}
+
+	private static void checkShift(Shift e) {
+		e.setName(e.getName().trim());
+		if (e.getEnd().compareTo(e.getStart()) <= 0) {
+			throw ApiException.badRequest("Giờ kết thúc ca phải sau giờ bắt đầu");
+		}
+	}
+
+	private void checkDuplicate(Schedule e) {
+		if (schedules.existsByEmployeeIdAndShiftIdAndDateAndIdNot(e.getEmployeeId(), e.getShiftId(), e.getDate(), e.getId() == null ? -1L : e.getId())) {
+			throw ApiException.conflict("Nhân viên đã có ca này trong ngày");
+		}
 	}
 
 }

@@ -34,8 +34,15 @@ public class VoucherController {
 	}
 
 	@GetMapping
-	public List<VoucherResponse> list() {
-		return vouchers.list();
+	public com.restaurant.manager.dto.response.CursorPage<VoucherResponse> list(com.restaurant.manager.dto.request.VoucherQuery query,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) Integer limit) {
+		return vouchers.page(query, cursor, limit);
+	}
+
+	@GetMapping("/public")
+	public List<com.restaurant.manager.service.VoucherService.PublicVoucher> running() {
+		return vouchers.running();
 	}
 
 	@PostMapping

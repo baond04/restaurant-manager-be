@@ -1,7 +1,6 @@
 package com.restaurant.manager.controller;
 
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.restaurant.manager.dto.request.StatusRequest;
 import com.restaurant.manager.dto.request.AreaRequest;
 import com.restaurant.manager.dto.request.DiningTableRequest;
 import com.restaurant.manager.dto.request.FloorRequest;
@@ -86,7 +86,7 @@ public class FloorController {
 		floors.deleteArea(id);
 	}
 
-	@Operation(summary = "Danh sách bàn; mã QR chỉ hiện với nhân viên")
+	@Operation(summary = "Danh sách bàn (công khai: khách xem tên bàn khi vào bàn)")
 	@GetMapping("/tables")
 	public List<DiningTableResponse> tables() {
 		return floors.tables();
@@ -117,18 +117,11 @@ public class FloorController {
 				req.seats() == null ? 0 : req.seats());
 	}
 
-	@Operation(summary = "Đổi mã QR của bàn, mã cũ hết hiệu lực")
-	@PostMapping("/tables/{id}/regenerate-qr")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void regenerateQr(@PathVariable long id) {
-		floors.regenerateQr(id);
-	}
-
 	@Operation(summary = "Đổi trạng thái bàn trống, đang dọn, ngừng dùng")
 	@PostMapping("/tables/{id}/status")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void status(@PathVariable long id, @RequestBody Map<String, String> body) {
-		floors.setStatus(id, body.get("status"));
+	public void status(@PathVariable long id, @RequestBody StatusRequest body) {
+		floors.setStatus(id, body.status());
 	}
 
 }

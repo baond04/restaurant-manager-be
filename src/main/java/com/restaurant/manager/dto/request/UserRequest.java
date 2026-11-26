@@ -5,25 +5,21 @@ import java.util.Set;
 
 import com.restaurant.manager.entity.User;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 /** Dữ liệu client gửi để tạo hoặc sửa User. Trường null khi sửa nghĩa là giữ nguyên (sửa từng phần). */
 public record UserRequest(
 		@NotNull(groups = OnCreate.class) @Pattern(regexp = "STAFF|CUSTOMER") String kind,
 		Long roleId,
-		@NotBlank(groups = OnCreate.class) @Size(max = 100) String fullName,
+		@NotBlank(groups = OnCreate.class) @Pattern(regexp = "(?s).*\\S.*", message = "không được để trống") @Size(max = 100) String fullName,
 		@Size(max = 60) String position,
 		@Email @Size(max = 120) String email,
 		@Pattern(regexp = "0\\d{9}") String phone,
-		@Size(min = 6, max = 72) String password,
+		@Pattern(regexp = PasswordPolicy.REGEX, message = PasswordPolicy.MESSAGE) String password,
 		@Pattern(regexp = "ACTIVE|LOCKED") String status,
 		@Pattern(regexp = "WORKING|ON_LEAVE|QUIT") String workStatus,
-		LocalDate hireDate,
-		String gender,
+		@PastOrPresent LocalDate hireDate,
+		@Pattern(regexp = "MALE|FEMALE|OTHER") String gender,
 		Set<Long> likeTagIds,
 		Set<Long> allergyTagIds) {
 
@@ -33,7 +29,7 @@ public record UserRequest(
 			e.setKind(kind);
 		}
 		if (roleId != null) {
-			e.setRoleId(roleId);
+			e.setRoleId(roleId == 0 ? null : roleId); // 0: gỡ vai trò (nhân viên không đăng nhập hệ thống)
 		}
 		if (fullName != null) {
 			e.setFullName(fullName);
