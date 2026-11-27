@@ -28,11 +28,8 @@ public class Bill extends AuditableEntity {
 	private Long serviceFee = 0L;
 	private Long minSpendTopUp = 0L;
 	private Long discount = 0L;
-	private Long pointsAmount = 0L;
 	private Long tax = 0L;
 	private Long total;
-	private Integer pointsUsed = 0;
-	private Integer pointsEarned = 0;
 	private String method;
 	private String status = "PAID";
 	private Long cashierId;

@@ -57,6 +57,12 @@ public class JoinRequestController {
 		return joins.pending();
 	}
 
+	@Operation(summary = "Lịch sử yêu cầu vào bàn đã xử lý")
+	@GetMapping("/join-requests/history")
+	public List<JoinRequestRow> history() {
+		return joins.history();
+	}
+
 	@PostMapping("/join-requests/{id}/approve")
 	public JoinStatusResponse approve(@PathVariable long id, @RequestBody(required = false) java.util.Map<String, Integer> body) {
 		return joins.approve(id, body == null ? null : body.get("guestCount"));

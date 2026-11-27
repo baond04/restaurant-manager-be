@@ -51,27 +51,19 @@ class BillCalculatorTest {
 	}
 
 	@Test
-	void cancelledLinesIgnoredAndVatAdded() {
-		var b = BillCalculator.calc(List.of(line(2, 50_000, "ORDERED"), line(1, 90_000, "CANCELLED")), BigDecimal.ZERO, 0, null, 0, NOW);
+	void cancelledLinesIgnoredAndNoVatAdded() {
+		var b = BillCalculator.calc(List.of(line(2, 50_000, "ORDERED"), line(1, 90_000, "CANCELLED")), BigDecimal.ZERO, 0, null, NOW);
 		assertThat(b.subtotal()).isEqualTo(100_000);
-		assertThat(b.tax()).isEqualTo(8_000);
-		assertThat(b.total()).isEqualTo(108_000);
-		assertThat(b.pointsEarned()).isEqualTo(10);
+		assertThat(b.tax()).isZero();
+		assertThat(b.total()).isEqualTo(100_000);
 	}
 
 	@Test
 	void vipRoomAddsServiceFeeAndTopsUpToMinSpend() {
-		var b = BillCalculator.calc(List.of(line(1, 2_000_000, "ORDERED")), BigDecimal.TEN, 3_000_000, null, 0, NOW);
+		var b = BillCalculator.calc(List.of(line(1, 2_000_000, "ORDERED")), BigDecimal.TEN, 3_000_000, null, NOW);
 		assertThat(b.serviceFee()).isEqualTo(200_000);
 		assertThat(b.minSpendTopUp()).isEqualTo(1_000_000);
-		assertThat(b.total()).isEqualTo(Math.round(3_200_000 * 1.08));
-	}
-
-	@Test
-	void pointsNeverPushTotalBelowZero() {
-		var b = BillCalculator.calc(List.of(line(1, 10_000, "ORDERED")), BigDecimal.ZERO, 0, null, 999, NOW);
-		assertThat(b.pointsAmount()).isEqualTo(10_000);
-		assertThat(b.total()).isZero();
+		assertThat(b.total()).isEqualTo(3_200_000);
 	}
 
 }

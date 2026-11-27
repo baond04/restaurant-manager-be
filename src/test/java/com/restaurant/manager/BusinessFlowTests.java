@@ -125,7 +125,7 @@ class BusinessFlowTests {
 		call(post("/api/v1/orders/" + order + "/pay"), guest, java.util.Map.of("method", "CASH"), 403); // khách không tự thu tiền
 		long price = jdbc.queryForObject("select price from items where id = 6", Long.class);
 		JsonNode bill = call(post("/api/v1/orders/" + order + "/pay"), staff, java.util.Map.of("method", "CASH"), 200);
-		assertThat(bill.get("total").asLong()).isEqualTo(Math.round(3 * price * 1.08));
+		assertThat(bill.get("total").asLong()).isEqualTo(3 * price);
 		call(post("/api/v1/orders/" + order + "/pay"), staff, java.util.Map.of("method", "CASH"), 409); // thu hai lần
 		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A03'", String.class)).isEqualTo("AVAILABLE"); // thanh toán xong là đóng bàn
 		call(post("/api/v1/orders/items"), guest, java.util.Map.of("lines", java.util.List.of(java.util.Map.of("itemId", 6, "qty", 1))), 409); // đơn đã đóng
@@ -292,12 +292,10 @@ class BusinessFlowTests {
 				.get("token").asString();
 		assertThat(jdbc.queryForObject("select customer_id from orders where id = ?", Long.class, order)).isEqualTo(me);
 		call(post("/api/v1/orders/items"), guest, java.util.Map.of("lines", java.util.List.of(java.util.Map.of("itemId", 7, "qty", 1))), 200);
-		int points = jdbc.queryForObject("select points from users where id = ?", Integer.class, me);
 
 		call(post("/api/v1/orders/" + order + "/simulate-transfer"), guest, null, 403); // mặc định khách không tự giả lập
 		call(post("/api/v1/orders/" + order + "/simulate-transfer"), staff, null, 200);
 		assertThat(jdbc.queryForObject("select status from orders where id = ?", String.class, order)).isEqualTo("COMPLETED");
-		assertThat(jdbc.queryForObject("select points from users where id = ?", Integer.class, me)).isGreaterThan(points);
 		assertThat(call(get("/api/v1/orders"), c, null, 200).toString()).contains("\"id\":" + order);
 		JsonNode last = call(get("/api/v1/me/orders?limit=1"), c, null, 200).get("items").get(0); // lịch sử ăn: đơn mới nhất kèm hóa đơn và món
 		assertThat(last.get("order").get("id").asLong()).isEqualTo(order);

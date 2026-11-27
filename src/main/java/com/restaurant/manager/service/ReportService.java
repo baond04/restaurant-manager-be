@@ -61,8 +61,8 @@ public class ReportService {
 		long days = Math.max(1, Math.round(Duration.between(from, to).toHours() / 24.0));
 
 		long[] money = row(PAID + """
-				select count(*), coalesce(sum(total), 0), coalesce(sum(discount + points_amount), 0), coalesce(sum(service_fee + min_spend_top_up), 0),
-				       coalesce(sum(points_earned), 0), coalesce(sum(points_used), 0) from paid""", p, 6);
+				select count(*), coalesce(sum(total), 0), coalesce(sum(discount), 0), coalesce(sum(service_fee + min_spend_top_up), 0)
+				from paid""", p, 4);
 		long[] before = row(PAID + "select count(*), coalesce(sum(total), 0) from paid", prev, 2);
 		long[] lines = row(PAID + """
 				select coalesce(sum(qty) filter (where status <> 'CANCELLED'), 0), count(*), count(*) filter (where status = 'CANCELLED'),
@@ -108,10 +108,7 @@ public class ReportService {
 				points("""
 						select g.name, round(sum(x.qty * x.unit_cost)) from inventory_transactions x join ingredients g on g.id = x.ingredient_id
 						where x.type in ('CONSUME', 'EXPORT') and x.created_at >= :from and x.created_at < :to group by g.name order by 2 desc""", p),
-				customers[0], returning, money[4], money[5],
-				points("""
-						select case when points >= 500 then 'Vàng' when points >= 200 then 'Bạc' else 'Đồng' end, count(*) from users
-						where kind = 'CUSTOMER' group by 1 order by 2 desc""", p),
+				customers[0], returning,
 				points("select " + day("created_at") + ", count(*) from users where kind = 'CUSTOMER' and created_at >= :from and created_at < :to group by 1 order by 1", p),
 				chats[0], chats[1], chats[2], chats[3], chats[4], chats[5],
 				points("select " + day("created_at") + ", count(*) from chat_sessions where created_at >= :from and created_at < :to group by 1 order by 1", p));
@@ -140,9 +137,8 @@ public class ReportService {
 		}
 		var none = new MapSqlParameterSource();
 		String activeLines = "select count(*) from order_items l join orders o on o.id = l.order_id where o.status <> 'CANCELLED' and l.status ";
-		Long ready = p.can("request:handle")
-				? num("select count(*) from service_requests where status <> 'DONE'", none) + num(activeLines + "= 'READY'", none)
-						+ num("select count(*) from join_requests where status = 'PENDING'", none) // khách chờ xác nhận vào bàn
+		Long ready = (p.can("request:handle") || p.can("table:operate"))
+				? num("select count(*) from join_requests where status = 'PENDING'", none) // khách chờ xác nhận vào bàn
 				: null;
 		Long kitchen = p.canAny(Set.of("kitchen:operate", "order:view", "order:create")) ? num(activeLines + "in ('PENDING', 'COOKING')", none) : null;
 		Long pending = p.can("reservation:view") ? num("select count(*) from reservations where status = 'PENDING'", none) : null;

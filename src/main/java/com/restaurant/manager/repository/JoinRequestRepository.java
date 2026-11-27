@@ -20,6 +20,8 @@ public interface JoinRequestRepository extends JpaRepository<JoinRequest, Long> 
 
 	List<JoinRequest> findByStatusOrderByCreatedAtAsc(String status);
 
+	List<JoinRequest> findTop50ByStatusNotOrderByHandledAtDescCreatedAtDesc(String status);
+
 	long countByTableIdAndStatus(Long tableId, String status);
 
 }

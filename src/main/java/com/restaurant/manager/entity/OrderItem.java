@@ -28,6 +28,7 @@ public class OrderItem extends AuditableEntity {
 	private String status = "PENDING"; // PENDING → COOKING → READY → SERVED, hoặc CANCELLED
 	private String cancelReason;
 	private java.time.Instant statusAt;
+	private java.time.Instant confirmedAt;
 	private String source = "MENU";
 
 }

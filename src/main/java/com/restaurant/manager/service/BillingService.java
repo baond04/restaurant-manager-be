@@ -28,7 +28,6 @@ import com.restaurant.manager.dto.response.BillStatsResponse;
 import com.restaurant.manager.dto.response.CursorPage;
 import com.restaurant.manager.dto.response.InvoiceResponse;
 import com.restaurant.manager.dto.response.PaymentQrResponse;
-import com.restaurant.manager.dto.response.PointLedgerResponse;
 import com.restaurant.manager.dto.response.TransferResultResponse;
 import com.restaurant.manager.entity.Area;
 import com.restaurant.manager.entity.Bill;
@@ -147,16 +146,16 @@ public class BillingService {
 
 	/** Tạm tính, không lưu; khách tại bàn xem được tạm tính của bàn mình. */
 	@Transactional(readOnly = true)
-	public BillCalculator.Result preview(long orderId, Long voucherId, int pointsUsed) {
-		return compute(visibleOrder(orderId), voucherId == null ? null : Repos.find(vouchers, voucherId), pointsUsed);
+	public BillCalculator.Result preview(long orderId, Long voucherId) {
+		return compute(visibleOrder(orderId), voucherId == null ? null : Repos.find(vouchers, voucherId));
 	}
 
-	/** Thu ngân thu tiền. customerPhone: gắn khách có tài khoản vào đơn ngay lúc thanh toán để tích điểm. */
+	/** Thu ngân thu tiền. customerPhone: gắn khách có tài khoản vào đơn ngay lúc thanh toán để lưu lịch sử ăn. */
 	@Transactional
-	public BillResponse pay(long orderId, Long voucherId, int pointsUsed, String method, String customerPhone) {
+	public BillResponse pay(long orderId, Long voucherId, String method, String customerPhone) {
 		CurrentUser p = CurrentUser.get();
 		p.require("bill:pay");
-		if ((voucherId != null || pointsUsed > 0) && !p.can("bill:discount")) {
+		if (voucherId != null && !p.can("bill:discount")) {
 			throw ApiException.forbidden();
 		}
 		ApiException.requireOneOf(method, "Phương thức thanh toán không hợp lệ", "CASH", "BANK_TRANSFER", "CARD");
@@ -165,16 +164,12 @@ public class BillingService {
 			o.setCustomerId(orderService.customerIdByPhone(customerPhone));
 		}
 		Voucher v = voucherId == null ? null : vouchers.lockById(voucherId).orElseThrow(() -> ApiException.notFound("Không tìm thấy voucher"));
-		return BillResponse.of(settle(o, v, pointsUsed, method, p.userId()));
+		return BillResponse.of(settle(o, v, method, p.userId()));
 	}
 
 	/** Đóng đơn và sinh hóa đơn; dùng chung cho thu ngân và webhook chuyển khoản. Đơn đã khóa dòng trước khi gọi. */
-	private Bill settle(Order o, Voucher v, int pointsUsed, String method, Long cashierId) {
-		User customer = o.getCustomerId() == null ? null : users.lockById(o.getCustomerId()).orElseThrow();
-		if (pointsUsed < 0 || pointsUsed > (customer == null ? 0 : customer.getPoints())) {
-			throw ApiException.badRequest("Khách không đủ điểm");
-		}
-		var r = compute(o, v, pointsUsed);
+	private Bill settle(Order o, Voucher v, String method, Long cashierId) {
+		var r = compute(o, v);
 		if (r.subtotal() == 0) {
 			throw ApiException.badRequest("Đơn chưa có món, hãy hủy đơn thay vì thanh toán");
 		}
@@ -188,11 +183,8 @@ public class BillingService {
 		b.setServiceFee(r.serviceFee());
 		b.setMinSpendTopUp(r.minSpendTopUp());
 		b.setDiscount(r.discount());
-		b.setPointsAmount(r.pointsAmount());
 		b.setTax(r.tax());
 		b.setTotal(r.total());
-		b.setPointsUsed(pointsUsed);
-		b.setPointsEarned(customer == null ? 0 : r.pointsEarned());
 		b.setMethod(method);
 		b.setCashierId(cashierId);
 		b.setPaidAt(Instant.now());
@@ -208,16 +200,10 @@ public class BillingService {
 			orderService.lockTable(o.getTableId()).setStatus("AVAILABLE");
 		}
 		requests.closeByOrder(o.getId());
-		b = bills.save(b);
-		if (customer != null) {
-			customer.setPoints(customer.getPoints() - pointsUsed + b.getPointsEarned());
-			ledger(customer.getId(), b.getId(), -pointsUsed, "REDEEM");
-			ledger(customer.getId(), b.getId(), b.getPointsEarned(), "EARN");
-		}
-		return b;
+		return bills.save(b);
 	}
 
-	/** Hủy hóa đơn: hoàn điểm khách đã dùng, thu lại điểm đã cộng (không để âm), trả lượt voucher, ghi lý do. */
+	/** Hủy hóa đơn: trả lượt voucher, ghi lý do. */
 	@Transactional
 	public BillResponse voidBill(long billId, String reason) {
 		CurrentUser.get().require("bill:void"); // chỉ quản lý: chống thất thoát
@@ -227,14 +213,6 @@ public class BillingService {
 		Bill b = bills.lockById(billId).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn"));
 		if (!"PAID".equals(b.getStatus())) {
 			throw ApiException.conflict("Chỉ hủy được hóa đơn đã thanh toán");
-		}
-		Order o = Repos.find(orders, b.getOrderId());
-		if (o.getCustomerId() != null) {
-			User c = users.lockById(o.getCustomerId()).orElseThrow();
-			int takeBack = Math.min(b.getPointsEarned(), c.getPoints() + b.getPointsUsed());
-			c.setPoints(c.getPoints() + b.getPointsUsed() - takeBack);
-			ledger(c.getId(), b.getId(), b.getPointsUsed(), "VOID_REDEEM");
-			ledger(c.getId(), b.getId(), -takeBack, "VOID_EARN");
 		}
 		if (b.getVoucherId() != null) {
 			vouchers.lockById(b.getVoucherId()).ifPresent(v -> v.setUsedCount(Math.max(0, v.getUsedCount() - 1)));
@@ -255,7 +233,7 @@ public class BillingService {
 		if (!"OPEN".equals(o.getStatus())) {
 			throw ApiException.conflict("Đơn đã thanh toán");
 		}
-		long amount = compute(o, null, 0).total();
+		long amount = compute(o, null).total();
 		String content = "DH" + orderId;
 		var info = settings.info();
 		String url = "https://img.vietqr.io/image/" + info.bankId() + "-" + info.bankAccount() + "-compact2.png?amount=" + amount
@@ -285,18 +263,18 @@ public class BillingService {
 		if (!allowed) {
 			throw ApiException.forbidden();
 		}
-		long amount = compute(o, null, 0).total();
+		long amount = compute(o, null).total();
 		return record(new TransferRequest("SIM-" + orderId + "-" + System.currentTimeMillis(), "in", amount, "DH" + orderId + " chuyen tien an uong"));
 	}
 
-	/** Số tiền khách phải trả cho đơn đang mở (đã gồm phụ thu, VAT; không voucher, điểm). Khách tại bàn chỉ hỏi được đơn của mình. */
+	/** Số tiền khách phải trả cho đơn đang mở (gồm phụ thu nếu có; không voucher). Khách tại bàn chỉ hỏi được đơn của mình. */
 	@Transactional(readOnly = true)
 	public long amountDue(long orderId) {
 		Order o = visibleOrder(orderId);
 		if (!"OPEN".equals(o.getStatus())) {
 			throw ApiException.conflict("Đơn đã thanh toán");
 		}
-		return compute(o, null, 0).total();
+		return compute(o, null).total();
 	}
 
 	/**
@@ -316,10 +294,10 @@ public class BillingService {
 		if (o != null) {
 			if (!"OPEN".equals(o.getStatus())) {
 				result = "ALREADY_CLOSED";
-			} else if (amount < compute(o, null, 0).total()) {
+			} else if (amount < compute(o, null).total()) {
 				result = "NOT_ENOUGH"; // khách gọi thêm món sau khi tạo link: số tiền cũ không đủ, thu ngân đối soát
 			} else {
-				billId = settle(o, null, 0, method, null).getId();
+				billId = settle(o, null, method, null).getId();
 				result = "PAID";
 			}
 		}
@@ -353,10 +331,10 @@ public class BillingService {
 				orderId = o.getId();
 				if (!"OPEN".equals(o.getStatus())) {
 					result = "ALREADY_CLOSED";
-				} else if (t.transferAmount() < compute(o, null, 0).total()) {
+				} else if (t.transferAmount() < compute(o, null).total()) {
 					result = "NOT_ENOUGH";
 				} else {
-					billId = settle(o, null, 0, "BANK_TRANSFER", null).getId();
+					billId = settle(o, null, "BANK_TRANSFER", null).getId();
 					result = "PAID";
 				}
 			}
@@ -400,7 +378,7 @@ public class BillingService {
 		return new InvoiceResponse(b.getId(), b.getBillNo(), b.getLookupToken(), b.getStatus(), b.getVoidReason(), info.name(), info.address(),
 				info.phone(), info.taxCode(), table == null ? "Mang đi" : table.getCode(), area == null ? null : area.getName(),
 				o.getGuestCount(), o.getOpenedAt(), b.getPaidAt(), cashier, customer, out, b.getSubtotal(), b.getServiceFee(), b.getMinSpendTopUp(),
-				b.getDiscount(), b.getPointsAmount(), b.getPointsUsed(), b.getPointsEarned(), b.getTax(), b.getTotal(), b.getMethod());
+				b.getDiscount(), b.getTax(), b.getTotal(), b.getMethod());
 	}
 
 	// ---------- Phụ trợ ----------
@@ -413,30 +391,11 @@ public class BillingService {
 		return "HD-" + day.format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + String.format("%04d", n);
 	}
 
-	private void ledger(long customerId, long billId, int delta, String reason) {
-		if (delta != 0) {
-			jdbc.update("insert into point_ledger (customer_id, bill_id, delta, reason) values (?, ?, ?, ?)", customerId, billId, delta, reason);
-		}
-	}
-
-	/** Lịch sử điểm của khách đang đăng nhập. */
-	@Transactional(readOnly = true)
-	public List<PointLedgerResponse> myPoints() {
-		CurrentUser p = CurrentUser.get();
-		if (!p.isCustomer()) {
-			throw ApiException.forbidden();
-		}
-		return jdbc.query("""
-				select l.bill_id, b.bill_no, l.delta, l.reason, l.created_at from point_ledger l left join bills b on b.id = l.bill_id
-				where l.customer_id = ? order by l.created_at desc, l.id desc""",
-				(rs, i) -> new PointLedgerResponse(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getTimestamp(5).toInstant()), p.userId());
-	}
-
-	private BillCalculator.Result compute(Order o, Voucher v, int pointsUsed) {
+	private BillCalculator.Result compute(Order o, Voucher v) {
 		Area area = o.getTableId() == null ? null : tables.findById(o.getTableId()).flatMap(t -> areas.findById(t.getAreaId())).orElse(null);
 		BigDecimal fee = area == null ? BigDecimal.ZERO : area.getServiceFeePercent();
 		long minSpend = area == null ? 0 : area.getMinSpend();
-		return BillCalculator.calc(lines.findByOrderId(o.getId()), fee, minSpend, v, pointsUsed, Instant.now());
+		return BillCalculator.calc(lines.findByOrderId(o.getId()), fee, minSpend, v, Instant.now());
 	}
 
 	/** Đơn mà người đang gọi được xem (nhân viên, khách chủ đơn, khách tại bàn); không thì 403. */
