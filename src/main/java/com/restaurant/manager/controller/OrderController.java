@@ -105,6 +105,18 @@ public class OrderController {
 		return orders.setLineStatus(id, body.status());
 	}
 
+	@Operation(summary = "Phục vụ xác nhận món đã ra để ẩn khỏi giao diện gọi món")
+	@PostMapping("/order-items/{id}/confirm")
+	public OrderItemResponse confirmLine(@PathVariable long id) {
+		return orders.confirmLine(id);
+	}
+
+	@Operation(summary = "Phục vụ xác nhận tất cả món đã ra của đơn")
+	@PostMapping("/orders/{id}/confirm-served")
+	public List<OrderItemResponse> confirmOrderServed(@PathVariable long id) {
+		return orders.confirmOrderServed(id);
+	}
+
 	@Operation(summary = "Màn hình bếp: món chưa mang ra của các đơn đang mở")
 	@GetMapping("/kitchen/lines")
 	public List<KitchenLineResponse> kitchen() {

@@ -44,7 +44,6 @@ public class User extends AuditableEntity {
 	private String workStatus;
 	private LocalDate hireDate;
 	private String gender;
-	private Integer points = 0;
 	private Instant lastLoginAt;
 	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "user_like_tags", joinColumns = @JoinColumn(name = "user_id"))

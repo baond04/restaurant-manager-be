@@ -24,7 +24,7 @@ public class CustomerService {
 
 	/** Xem danh sách khách: chăm sóc khách, báo cáo, vận hành. */
 	private static final Set<String> LIST = Set.of("customer:view", "user:manage", "report:view", "reservation:manage");
-	/** Xem một khách: thêm phục vụ, thu ngân (hiện tên, điểm của khách gắn với đơn). */
+	/** Xem một khách: thêm phục vụ, thu ngân (hiện tên của khách gắn với đơn). */
 	private static final Set<String> ONE = Set.of("customer:view", "user:manage", "report:view", "reservation:manage", "order:create", "bill:pay",
 			"order:view");
 
@@ -41,14 +41,6 @@ public class CustomerService {
 		requireStaff(LIST);
 		var q = new KeysetQuery("users u", "u.created_at", "u.id", true).and("u.kind = 'CUSTOMER'").and("u.status = ?", f.status())
 				.and("u.created_at >= ?", f.from()).and("u.created_at < ?", f.to()).search(f.q(), "u.full_name", "u.phone", "u.email");
-		if (f.tier() != null) {
-			switch (f.tier()) {
-			case "GOLD" -> q.and("u.points >= 500");
-			case "SILVER" -> q.and("u.points >= 200 and u.points < 500");
-			case "BRONZE" -> q.and("u.points < 200");
-			default -> throw ApiException.badRequest("Hạng không hợp lệ");
-			}
-		}
 		var s = q.fetch(jdbc, cursor, limit);
 		return new CursorPage<>(rows(s.inOrder(users.findAllById(s.ids()), User::getId)), s.nextCursor());
 	}
@@ -67,7 +59,7 @@ public class CustomerService {
 				.stream().collect(Collectors.toMap(r -> r[0], r -> r));
 		return list.stream().map(u -> {
 			long[] st = stats.getOrDefault(u.getId(), new long[3]);
-			return new CustomerRowResponse(u.getId(), u.getFullName(), u.getPhone(), u.getEmail(), u.getPoints(), u.getStatus(), u.getCreatedAt(), st[1],
+			return new CustomerRowResponse(u.getId(), u.getFullName(), u.getPhone(), u.getEmail(), u.getStatus(), u.getCreatedAt(), st[1],
 					st[2]);
 		}).toList();
 	}

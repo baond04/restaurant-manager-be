@@ -134,7 +134,16 @@ public class JoinRequestService {
 	@Transactional(readOnly = true)
 	public List<JoinRequestRow> pending() {
 		CurrentUser.get().requireAny(HANDLE);
-		List<JoinRequest> list = requests.findByStatusOrderByCreatedAtAsc("PENDING");
+		return toRows(requests.findByStatusOrderByCreatedAtAsc("PENDING"));
+	}
+
+	@Transactional(readOnly = true)
+	public List<JoinRequestRow> history() {
+		CurrentUser.get().requireAny(HANDLE);
+		return toRows(requests.findTop50ByStatusNotOrderByHandledAtDescCreatedAtDesc("PENDING"));
+	}
+
+	private List<JoinRequestRow> toRows(List<JoinRequest> list) {
 		Map<Long, String> names = lookups.userNames(list.stream().map(JoinRequest::getCustomerId).toList());
 		Map<Long, String> codes = tables.findAllById(list.stream().map(JoinRequest::getTableId).distinct().toList()).stream()
 				.collect(Collectors.toMap(DiningTable::getId, DiningTable::getCode));
@@ -147,7 +156,8 @@ public class JoinRequestService {
 			long total = lines.stream().mapToLong(l -> l.qty() * l.price()).sum();
 			boolean open = orders.findFirstByTableIdAndStatus(r.getTableId(), "OPEN").isPresent();
 			return new JoinRequestRow(r.getId(), r.getTableId(), codes.get(r.getTableId()), open, r.getCustomerId(), names.get(r.getCustomerId()),
-					r.getGuestName(), r.getGuestCount(), lines, total, r.getCreatedAt());
+					r.getGuestName(), r.getGuestCount(), lines, total, r.getCreatedAt(),
+					r.getStatus(), r.getHandledBy(), r.getHandledAt(), r.getReason());
 		}).toList();
 	}
 

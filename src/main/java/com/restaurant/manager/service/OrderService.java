@@ -297,6 +297,35 @@ public class OrderService {
 		return OrderItemResponse.of(l);
 	}
 
+	/** Phục vụ xác nhận đã nhận/giao món đã ra từ bếp (ẩn khỏi danh sách theo dõi gọi món, vẫn tính tiền). */
+	@Transactional
+	public OrderItemResponse confirmLine(long lineId) {
+		CurrentUser.get().requireAny(Set.of("order:create", "table:operate"));
+		OrderItem l = lines.lockById(lineId).orElseThrow(() -> ApiException.notFound("Không tìm thấy món"));
+		if (!Set.of("READY", "SERVED").contains(l.getStatus())) {
+			throw ApiException.conflict("Món chưa ở trạng thái đã ra món");
+		}
+		if (l.getConfirmedAt() == null) {
+			l.setConfirmedAt(Instant.now());
+		}
+		return OrderItemResponse.of(l);
+	}
+
+	/** Phục vụ xác nhận toàn bộ món đã ra của một đơn. */
+	@Transactional
+	public List<OrderItemResponse> confirmOrderServed(long orderId) {
+		CurrentUser.get().requireAny(Set.of("order:create", "table:operate"));
+		orders.lockById(orderId).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn"));
+		Instant now = Instant.now();
+		List<OrderItem> list = lines.findByOrderId(orderId);
+		for (OrderItem l : list) {
+			if (Set.of("READY", "SERVED").contains(l.getStatus()) && l.getConfirmedAt() == null) {
+				l.setConfirmedAt(now);
+			}
+		}
+		return list.stream().map(OrderItemResponse::of).toList();
+	}
+
 	/** Màn hình bếp: món chưa mang ra (kể cả của đơn đã chuyển khoản trước), cũ nhất trước. */
 	@Transactional(readOnly = true)
 	public List<KitchenLineResponse> kitchen() {

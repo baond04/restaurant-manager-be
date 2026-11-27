@@ -1,13 +1,9 @@
 package com.restaurant.manager.controller;
 
-import java.util.List;
-
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -52,14 +48,14 @@ public class AuthController {
 
 	@Operation(summary = "Đăng nhập bằng email hoặc số điện thoại")
 	@PostMapping("/login")
-	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
-		return withCookie(auth.login(req, client(http)));
+	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest req) {
+		return withCookie(auth.login(req));
 	}
 
 	@Operation(summary = "Khách tự đăng ký tài khoản (mật khẩu mạnh); lượt đặt bàn cũ cùng số điện thoại về tài khoản")
 	@PostMapping("/register")
-	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest req, HttpServletRequest http) {
-		return withCookie(auth.register(req, client(http)));
+	public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest req) {
+		return withCookie(auth.register(req));
 	}
 
 	@Operation(summary = "Đổi refresh token trong cookie lấy access token mới; kind: STAFF (trang nhân viên) hoặc CUSTOMER (trang khách)")
@@ -108,31 +104,12 @@ public class AuthController {
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Thiết bị đang đăng nhập của tôi")
-	@GetMapping("/sessions")
-	public List<TokenStore.SessionInfo> sessions(HttpServletRequest http) {
-		return auth.sessions(userId(), myCookie(http));
-	}
-
-	@Operation(summary = "Đăng xuất một thiết bị")
-	@DeleteMapping("/sessions/{id}")
-	public ResponseEntity<Void> revoke(@PathVariable String id) {
-		auth.revokeSession(userId(), id);
-		return ResponseEntity.noContent().build();
-	}
-
 	private static long userId() {
 		Long id = CurrentUser.get().userId();
 		if (id == null) {
 			throw ApiException.unauthorized("Chưa đăng nhập");
 		}
 		return id;
-	}
-
-	private static AuthService.Client client(HttpServletRequest http) {
-		String fwd = http.getHeader("X-Forwarded-For");
-		String ip = fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr();
-		return new AuthService.Client(http.getHeader("User-Agent"), ip);
 	}
 
 	private static ResponseEntity<AuthResponse> withCookie(AuthService.Session s) {

@@ -18,7 +18,7 @@ public record ReportSummaryResponse(
 		// Nhân viên, kho
 		List<Point> byCashier, List<Point> byWaiter, List<Point> consumption,
 		// Khách hàng
-		long newCustomers, long returningCustomers, long pointsEarned, long pointsUsed, List<Point> byTier, List<Point> newByDay,
+		long newCustomers, long returningCustomers, List<Point> newByDay,
 		// Trợ lý AI
 		long chatCount, long chatRated, long chatHelpful, long chatAddedToCart, long latencyMedianMs, long latencyP95Ms, List<Point> chatByDay) {
 

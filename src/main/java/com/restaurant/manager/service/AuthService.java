@@ -2,7 +2,6 @@ package com.restaurant.manager.service;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +23,7 @@ import com.restaurant.manager.security.JwtService;
 import com.restaurant.manager.security.TokenStore;
 
 /**
- * Đăng nhập, đăng ký, làm mới và hủy phiên, đổi và đặt lại mật khẩu, liệt kê thiết bị đăng nhập.
+ * Đăng nhập, đăng ký, làm mới và hủy phiên, đổi và đặt lại mật khẩu.
  * Sai 5 lần trong 15 phút thì khóa tạm. Nhân viên không có vai trò không đăng nhập được.
  */
 @Service
@@ -55,12 +54,8 @@ public class AuthService {
 	public record Session(AuthResponse body, String refreshToken) {
 	}
 
-	/** Thiết bị và IP lưu kèm phiên để khách xem "Thiết bị đăng nhập". */
-	public record Client(String device, String ip) {
-	}
-
 	@Transactional
-	public Session login(LoginRequest req, Client client) {
+	public Session login(LoginRequest req) {
 		String key = req.login().trim().toLowerCase();
 		tokens.checkNotLocked(key);
 		User u = (key.contains("@") ? users.findByEmailIgnoreCase(key) : users.findByPhone(key)).orElse(null);
@@ -75,11 +70,11 @@ public class AuthService {
 		}
 		tokens.clearFails(key);
 		u.setLastLoginAt(Instant.now());
-		return session(u, tokens.issue(u.getId(), client.device(), client.ip()));
+		return session(u, tokens.issue(u.getId()));
 	}
 
 	@Transactional
-	public Session register(RegisterRequest req, Client client) {
+	public Session register(RegisterRequest req) {
 		if (users.existsByEmailIgnoreCase(req.email())) {
 			throw ApiException.conflict("Email đã được dùng");
 		}
@@ -99,7 +94,7 @@ public class AuthService {
 		u = users.save(u);
 		// Lượt đặt bàn trước đây bằng số điện thoại này (khách gọi điện, nhân viên đặt hộ) về tài khoản mới
 		jdbc.update("update reservations set customer_id = ? where guest_phone = ? and customer_id is null", u.getId(), u.getPhone());
-		return session(u, tokens.issue(u.getId(), client.device(), client.ip()));
+		return session(u, tokens.issue(u.getId()));
 	}
 
 	/** Đổi refresh token cũ lấy cặp token mới (token cũ bị hủy). */
@@ -168,14 +163,6 @@ public class AuthService {
 		u.setPasswordHash(encoder.encode(newPassword));
 		tokens.revokeAll(userId, null);
 		tokens.clearFails(u.getEmail() == null ? "" : u.getEmail().toLowerCase());
-	}
-
-	public List<TokenStore.SessionInfo> sessions(long userId, String currentRefresh) {
-		return tokens.sessions(userId, currentRefresh);
-	}
-
-	public void revokeSession(long userId, String id) {
-		tokens.revokeSession(userId, id);
 	}
 
 	private static void checkPolicy(String password) {

@@ -1,7 +1,5 @@
 package com.restaurant.manager.controller;
 
-import java.util.List;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,7 +19,6 @@ import com.restaurant.manager.dto.response.BillStatsResponse;
 import com.restaurant.manager.dto.response.CursorPage;
 import com.restaurant.manager.dto.response.InvoiceResponse;
 import com.restaurant.manager.dto.response.PaymentQrResponse;
-import com.restaurant.manager.dto.response.PointLedgerResponse;
 import com.restaurant.manager.dto.response.TransferResultResponse;
 import com.restaurant.manager.service.BillCalculator;
 import com.restaurant.manager.service.BillingService;
@@ -54,18 +51,17 @@ public class BillingController {
 
 	@Operation(summary = "Tạm tính hóa đơn (không lưu)")
 	@GetMapping("/orders/{id}/bill-preview")
-	public BillCalculator.Result preview(@PathVariable long id, @RequestParam(required = false) Long voucherId,
-			@RequestParam(defaultValue = "0") int pointsUsed) {
-		return billing.preview(id, voucherId, pointsUsed);
+	public BillCalculator.Result preview(@PathVariable long id, @RequestParam(required = false) Long voucherId) {
+		return billing.preview(id, voucherId);
 	}
 
-	@Operation(summary = "Thu tiền: tính lại hóa đơn ở máy chủ, đóng đơn, cộng trừ điểm")
+	@Operation(summary = "Thu tiền: tính lại hóa đơn ở máy chủ, đóng đơn")
 	@PostMapping("/orders/{id}/pay")
 	public BillResponse pay(@PathVariable long id, @RequestBody PayRequest req) {
-		return billing.pay(id, req.voucherId(), req.pointsUsed() == null ? 0 : req.pointsUsed(), req.method(), req.customerPhone());
+		return billing.pay(id, req.voucherId(), req.method(), req.customerPhone());
 	}
 
-	@Operation(summary = "Hủy hóa đơn đã thanh toán (chỉ quản lý): hoàn điểm, trả lượt voucher, ghi lý do")
+	@Operation(summary = "Hủy hóa đơn đã thanh toán (chỉ quản lý): trả lượt voucher, ghi lý do")
 	@PostMapping("/bills/{id}/void")
 	public BillResponse voidBill(@PathVariable long id, @RequestBody(required = false) ReasonRequest body) {
 		return billing.voidBill(id, body == null ? null : body.reason());
@@ -99,12 +95,6 @@ public class BillingController {
 	@PostMapping("/orders/{id}/simulate-transfer")
 	public TransferResultResponse simulate(@PathVariable long id) {
 		return billing.simulateTransfer(id);
-	}
-
-	@Operation(summary = "Lịch sử cộng, trừ điểm của khách đang đăng nhập")
-	@GetMapping("/me/points")
-	public List<PointLedgerResponse> myPoints() {
-		return billing.myPoints();
 	}
 
 }

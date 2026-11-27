@@ -168,7 +168,6 @@ class PaginationTests {
 
 		List<JsonNode> customers = all("/api/v1/customers?limit=4", m);
 		assertThat(customers).hasSize(jdbc.queryForObject("select count(*) from users where kind = 'CUSTOMER'", Integer.class));
-		all("/api/v1/customers?tier=GOLD", m).forEach(u -> assertThat(u.get("points").asInt()).isGreaterThanOrEqualTo(500));
 		long id = customers.get(0).get("id").asLong();
 		long spend = jdbc.queryForObject("select coalesce(sum(b.total), 0) from bills b join orders o on o.id = b.order_id where o.customer_id = ? and b.status = 'PAID'",
 				Long.class, id);
