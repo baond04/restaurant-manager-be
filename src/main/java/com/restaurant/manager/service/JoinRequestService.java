@@ -66,10 +66,10 @@ public class JoinRequestService {
 	public JoinStatusResponse create(JoinRequestCreate req) {
 		String code = req.tableCode() == null ? "" : req.tableCode().trim();
 		if (code.isEmpty()) {
-			throw ApiException.badRequest("Nhập tên bàn (in trên bàn, ví dụ A03)");
+			throw ApiException.badRequest("Nhập tên bàn (in trên bàn, ví dụ A3)");
 		}
 		DiningTable t = tables.findByCodeIgnoreCase(code).filter(x -> Boolean.TRUE.equals(x.getIsActive()))
-				.orElseThrow(() -> ApiException.notFound("Không có bàn " + code + ". Tên bàn in trên bàn, ví dụ A03"));
+				.orElseThrow(() -> ApiException.notFound("Không có bàn " + code + ". Tên bàn in trên bàn, ví dụ A3"));
 		int guests = req.guestCount() == null ? 1 : req.guestCount();
 		if (guests < 1 || guests > 50) {
 			throw ApiException.badRequest("Số khách từ 1 đến 50");

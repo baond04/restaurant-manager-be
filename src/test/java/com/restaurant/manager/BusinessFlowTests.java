@@ -93,23 +93,23 @@ class BusinessFlowTests {
 		String requests = "/api/v1/table-sessions/requests";
 		call(post(requests), null, java.util.Map.of("tableCode", "khong-co"), 404);
 		long soldOut = jdbc.queryForObject("select id from items where is_available = false limit 1", Long.class);
-		call(post(requests), null, java.util.Map.of("tableCode", "a03", "lines", java.util.List.of(java.util.Map.of("itemId", soldOut, "qty", 1))), 409);
+		call(post(requests), null, java.util.Map.of("tableCode", "a3", "lines", java.util.List.of(java.util.Map.of("itemId", soldOut, "qty", 1))), 409);
 		// Khách chọn món ở nhà, đến quán nhập tên bàn (không phân biệt hoa thường): chưa có token cho đến khi nhân viên xác nhận
-		JsonNode req = call(post(requests), null, java.util.Map.of("tableCode", "a03", "guestCount", 2, "guestName", "Khách lẻ",
+		JsonNode req = call(post(requests), null, java.util.Map.of("tableCode", "a3", "guestCount", 2, "guestName", "Khách lẻ",
 				"lines", java.util.List.of(java.util.Map.of("itemId", 6, "qty", 2, "note", "Ít hành"))), 201);
 		long rid = req.get("id").asLong();
 		String status = requests + "/" + rid + "?secret=";
-		assertThat(req.get("tableCode").asString()).isEqualTo("A03");
+		assertThat(req.get("tableCode").asString()).isEqualTo("A3");
 		call(get(status + "sai"), null, null, 404);
 		assertThat(call(get(status + req.get("secret").asString()), null, null, 200).get("token").isNull()).isTrue();
 		call(post("/api/v1/join-requests/" + rid + "/approve"), login(CUSTOMER, "CUSTOMER"), null, 403); // khách không tự xác nhận
-		assertThat(call(get("/api/v1/join-requests"), staff, null, 200).toString()).contains("\"tableCode\":\"A03\"", "Ít hành");
+		assertThat(call(get("/api/v1/join-requests"), staff, null, 200).toString()).contains("\"tableCode\":\"A3\"", "Ít hành");
 		long order = call(post("/api/v1/join-requests/" + rid + "/approve"), staff, null, 200).get("orderId").asLong();
 		JsonNode info = call(get("/api/v1/orders/" + order + "/info"), staff, null, 200);
 		assertThat(info.get("webGuestName").asString()).isEqualTo("Khách lẻ"); // nhân viên thấy ai đang ngồi bàn
 		assertThat(info.get("openedBy").isNull()).isFalse();
 		call(post("/api/v1/join-requests/" + rid + "/approve"), staff, null, 409); // hai nhân viên cùng bấm
-		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A03'", String.class)).isEqualTo("OCCUPIED");
+		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A3'", String.class)).isEqualTo("OCCUPIED");
 		String guest = call(get(status + req.get("secret").asString()), null, null, 200).get("token").asString();
 
 		assertThat(call(get("/api/v1/order-items/active"), guest, null, 200).size()).isEqualTo(1); // món chọn sẵn đã vào đơn
@@ -117,7 +117,7 @@ class BusinessFlowTests {
 		call(post("/api/v1/orders/items"), guest, java.util.Map.of("lines", java.util.List.of(java.util.Map.of("itemId", 6, "qty", 1))), 200); // gọi thêm
 		assertThat(call(get("/api/v1/order-items/active"), guest, null, 200).size()).isEqualTo(2); // chỉ thấy món của bàn mình
 		assertThat(call(get("/api/v1/orders/active"), guest, null, 200).size()).isEqualTo(1);
-		jdbc.update("insert into service_requests (table_id, type) values (?, 'CALL_STAFF')", tableId("A03")); // yêu cầu cũ chưa đóng của khách trước
+		jdbc.update("insert into service_requests (table_id, type) values (?, 'CALL_STAFF')", tableId("A3")); // yêu cầu cũ chưa đóng của khách trước
 		call(post("/api/v1/table-sessions/request"), guest, java.util.Map.of("type", "CALL_STAFF"), 201);
 		call(post("/api/v1/table-sessions/request"), guest, java.util.Map.of("type", "CALL_STAFF"), 409); // bấm lại khi chưa xong
 		call(post("/api/v1/table-sessions/request"), null, java.util.Map.of("type", "CALL_STAFF"), 403); // chưa vào bàn
@@ -127,7 +127,7 @@ class BusinessFlowTests {
 		JsonNode bill = call(post("/api/v1/orders/" + order + "/pay"), staff, java.util.Map.of("method", "CASH"), 200);
 		assertThat(bill.get("total").asLong()).isEqualTo(3 * price);
 		call(post("/api/v1/orders/" + order + "/pay"), staff, java.util.Map.of("method", "CASH"), 409); // thu hai lần
-		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A03'", String.class)).isEqualTo("AVAILABLE"); // thanh toán xong là đóng bàn
+		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A3'", String.class)).isEqualTo("AVAILABLE"); // thanh toán xong là đóng bàn
 		call(post("/api/v1/orders/items"), guest, java.util.Map.of("lines", java.util.List.of(java.util.Map.of("itemId", 6, "qty", 1))), 409); // đơn đã đóng
 		assertThat(bill.get("billNo").asString()).matches("HD-\\d{8}-\\d{4}"); // hóa đơn tự sinh số
 		call(get("/api/v1/invoices/" + bill.get("lookupToken").asString()), null, null, 200);
@@ -141,49 +141,49 @@ class BusinessFlowTests {
 	void joinRequestRejectedOrCancelled() throws Exception {
 		String staff = login(STAFF, "STAFF");
 		String requests = "/api/v1/table-sessions/requests";
-		JsonNode a = call(post(requests), null, java.util.Map.of("tableCode", "A01", "guestCount", 3), 201);
+		JsonNode a = call(post(requests), null, java.util.Map.of("tableCode", "A1", "guestCount", 3), 201);
 		call(post("/api/v1/join-requests/" + a.get("id").asLong() + "/reject"), staff, java.util.Map.of("reason", "Không thấy khách ở bàn"), 200);
 		JsonNode s = call(get(requests + "/" + a.get("id").asLong() + "?secret=" + a.get("secret").asString()), null, null, 200);
 		assertThat(s.get("status").asString()).isEqualTo("REJECTED");
 		assertThat(s.get("reason").asString()).isEqualTo("Không thấy khách ở bàn");
 		assertThat(s.get("token").isNull()).isTrue();
 
-		JsonNode b = call(post(requests), null, java.util.Map.of("tableCode", "A01"), 201);
+		JsonNode b = call(post(requests), null, java.util.Map.of("tableCode", "A1"), 201);
 		call(post(requests + "/" + b.get("id").asLong() + "/cancel"), null, java.util.Map.of("secret", "sai"), 404);
 		assertThat(call(post(requests + "/" + b.get("id").asLong() + "/cancel"), null, java.util.Map.of("secret", b.get("secret").asString()), 200)
 				.get("status").asString()).isEqualTo("CANCELLED");
 		call(post("/api/v1/join-requests/" + b.get("id").asLong() + "/approve"), staff, null, 409);
-		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A01'", String.class)).isEqualTo("AVAILABLE");
+		assertThat(jdbc.queryForObject("select status from dining_tables where code = 'A1'", String.class)).isEqualTo("AVAILABLE");
 		assertThat(call(get("/api/v1/join-requests"), staff, null, 200).toString()).doesNotContain("\"id\":" + b.get("id").asLong() + ",");
 	}
 
 	@Test
 	void emptyOrderCannotBePaid() throws Exception {
 		String staff = login(STAFF, "STAFF");
-		long order = call(post("/api/v1/tables/" + tableId("A08") + "/open"), staff, java.util.Map.of("guestCount", 1), 200).get("id").asLong();
+		long order = call(post("/api/v1/tables/" + tableId("A8") + "/open"), staff, java.util.Map.of("guestCount", 1), 200).get("id").asLong();
 		call(post("/api/v1/orders/" + order + "/pay"), staff, java.util.Map.of("method", "CASH"), 400);
 		call(post("/api/v1/orders/" + order + "/pay"), staff, java.util.Map.of(), 400); // thiếu phương thức: 400, không phải 500
 	}
 
 	@Test
 	void reservationOverlapIsRejected() throws Exception {
-		long t = tableId("B03");
+		long t = tableId("B3");
 		String time = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS).toString();
 		var req = java.util.Map.of("guestName", "Khách thử", "guestPhone", "0911111111", "time", time, "guestCount", 2, "tableIds", java.util.List.of(t));
 		call(post("/api/v1/reservations"), null, req, 201).get("status").asString().equals("CONFIRMED");
 		var other = new java.util.HashMap<>(req);
 		other.put("guestPhone", "0922222222");
-		other.put("time", Instant.parse(time).plus(90, ChronoUnit.MINUTES).toString()); // trong ±2 giờ
+		other.put("time", Instant.parse(time).plus(60, ChronoUnit.MINUTES).toString()); // trong ±75 phút (1 tiếng ăn + 15 phút dọn)
 		call(post("/api/v1/reservations"), null, other, 409);
 		var samePhone = new java.util.HashMap<>(req);
-		samePhone.put("tableIds", java.util.List.of(tableId("B04")));
+		samePhone.put("tableIds", java.util.List.of(tableId("B4")));
 		call(post("/api/v1/reservations"), null, samePhone, 429); // bàn khác nhưng cùng số điện thoại: chỉ giữ một lượt
-		other.put("time", Instant.parse(time).plus(3, ChronoUnit.HOURS).toString());
+		other.put("time", Instant.parse(time).plus(90, ChronoUnit.MINUTES).toString()); // cách 90 phút (>= 75 phút, ví dụ 18:00 -> 19:30): hợp lệ
 		long second = call(post("/api/v1/reservations"), null, other, 201).get("id").asLong();
 
 		String staff = login(STAFF, "STAFF");
 		var moved = new java.util.HashMap<>(other);
-		moved.put("time", Instant.parse(time).plus(150, ChronoUnit.MINUTES).toString()); // chỉ trùng chính nó: được sửa
+		moved.put("time", Instant.parse(time).plus(75, ChronoUnit.MINUTES).toString()); // đủ 1 tiếng 15 phút: hợp lệ
 		assertThat(call(patch("/api/v1/reservations/" + second), staff, moved, 200).get("time").asString()).isEqualTo(moved.get("time"));
 		moved.put("time", time); // trùng lượt đầu
 		call(patch("/api/v1/reservations/" + second), staff, moved, 409);
@@ -250,7 +250,7 @@ class BusinessFlowTests {
 	void kitchenLifecycleAndCancelReturnsStock() throws Exception {
 		String staff = login(STAFF, "STAFF");
 		String chef = login("hung.vu10@nhahang.vn", "STAFF"); // đầu bếp
-		long order = call(post("/api/v1/tables/" + tableId("B07") + "/open"), staff, java.util.Map.of("guestCount", 2), 200).get("id").asLong();
+		long order = call(post("/api/v1/tables/" + tableId("B7") + "/open"), staff, java.util.Map.of("guestCount", 2), 200).get("id").asLong();
 		String stock = "select stock from ingredients where id = 1"; // thịt bò, có trong công thức phở bò (món 6)
 		java.math.BigDecimal before = jdbc.queryForObject(stock, java.math.BigDecimal.class);
 		call(post("/api/v1/orders/items"), staff, java.util.Map.of("orderId", order, "lines", java.util.List.of(java.util.Map.of("itemId", 6, "qty", 2))), 200);
@@ -329,7 +329,7 @@ class BusinessFlowTests {
 		String staff = login(STAFF, "STAFF");
 		String phone = jdbc.queryForObject("select phone from users where email = 'trangle2@gmail.com'", String.class);
 		String time = Instant.now().plus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS).toString();
-		var req = java.util.Map.of("guestName", "Lê Thu Trang", "guestPhone", phone, "time", time, "guestCount", 2, "tableIds", java.util.List.of(tableId("B05")));
+		var req = java.util.Map.of("guestName", "Lê Thu Trang", "guestPhone", phone, "time", time, "guestCount", 2, "tableIds", java.util.List.of(tableId("B5")));
 		long id = call(post("/api/v1/reservations"), staff, req, 201).get("id").asLong();
 		String c = login("trangle2@gmail.com", "CUSTOMER");
 		assertThat(call(get("/api/v1/reservations"), c, null, 200).toString()).contains("\"id\":" + id);

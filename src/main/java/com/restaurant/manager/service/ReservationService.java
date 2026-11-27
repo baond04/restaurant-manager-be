@@ -29,13 +29,14 @@ import com.restaurant.manager.repository.UserRepository;
 import com.restaurant.manager.security.CurrentUser;
 
 /**
- * Đặt bàn tự xác nhận (không có người duyệt), nên máy chủ tự kiểm tra: khóa bàn theo thứ tự id rồi kiểm trùng ±2 giờ, đủ chỗ,
- * phòng VIP từ 10 khách, đặt trước ít nhất 30 phút và tối đa 60 ngày, giới hạn số lượt đang hiệu lực.
+ * Đặt bàn tự xác nhận (không có người duyệt), nên máy chủ tự kiểm tra: khóa bàn theo thứ tự id rồi kiểm trùng ±75 phút (1 tiếng ăn + 15 phút dọn),
+ * đủ chỗ, phòng VIP từ 10 khách, đặt trước ít nhất 30 phút và tối đa 60 ngày, giới hạn số lượt đang hiệu lực.
  */
 @Service
 public class ReservationService {
 
-	static final Duration SLOT = Duration.ofHours(2);
+	/** Thời lượng giữ bàn cho mỗi lượt đặt: 60 phút ăn + 15 phút dọn bàn = 75 phút. */
+	static final Duration SLOT = Duration.ofMinutes(75);
 	/** Khách tự sửa lượt đặt khi còn ít nhất 2 giờ trước giờ hẹn. */
 	private static final Duration EDIT_BEFORE = Duration.ofHours(2);
 
@@ -136,7 +137,7 @@ public class ReservationService {
 		return ReservationResponse.of(r);
 	}
 
-	/** Khóa bàn theo thứ tự id (hai người đặt cùng lúc không khóa chéo), kiểm trùng ±2 giờ, phòng VIP, đủ chỗ. Trả khu vực. */
+	/** Khóa bàn theo thứ tự id (hai người đặt cùng lúc không khóa chéo), kiểm trùng ±75 phút, phòng VIP, đủ chỗ. Trả khu vực. */
 	private Long lockFreeTables(List<Long> ids, ReservationRequest req, Long exceptReservationId) {
 		int seats = 0;
 		Long areaId = null;
@@ -218,7 +219,7 @@ public class ReservationService {
 	}
 
 	private static void validate(ReservationRequest req, CurrentUser p, boolean staff) {
-		if (req.time() == null || req.guestCount() == null || req.guestCount() < 1 || req.tableIds() == null || req.tableIds().isEmpty()) {
+		if (req.time() == null || req.guestCount() == null || req.tableIds() == null || req.tableIds().isEmpty()) {
 			throw ApiException.badRequest("Thiếu giờ đến, số khách hoặc bàn");
 		}
 		if (req.guestPhone() == null || !req.guestPhone().matches("0\\d{9}")) {
@@ -228,8 +229,8 @@ public class ReservationService {
 			throw ApiException.badRequest("Thiếu họ tên");
 		}
 		Instant now = Instant.now();
-		if (req.guestCount() > 60) {
-			throw ApiException.badRequest("Tối đa 60 khách mỗi lượt đặt; đoàn lớn hơn hãy gọi nhà hàng");
+		if (req.guestCount() < 2 || req.guestCount() > 12) {
+			throw ApiException.badRequest("Số khách đặt bàn từ 2 đến 12 khách");
 		}
 		if (staff && req.time().isBefore(now.minus(Duration.ofMinutes(15)))) {
 			throw ApiException.badRequest("Giờ đến đã qua");

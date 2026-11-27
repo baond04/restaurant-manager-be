@@ -135,7 +135,7 @@ public class FloorService {
 		tables.delete(Repos.find(tables, id));
 	}
 
-	/** Thêm nhiều bàn một lần: tiền tố A, từ 1, 6 bàn → A01..A06. */
+	/** Thêm nhiều bàn một lần: tiền tố A, từ 1, 6 bàn → A1..A6. */
 	@Transactional
 	public List<String> bulkAdd(long areaId, String prefix, int from, int count, int seats) {
 		CurrentUser.get().require(MANAGE);
@@ -143,7 +143,7 @@ public class FloorService {
 			throw ApiException.badRequest("Cần tiền tố, số bàn từ 1 đến 50, số chỗ lớn hơn 0");
 		}
 		Repos.find(areas, areaId);
-		var codes = IntStream.range(from, from + count).mapToObj(i -> prefix + String.format("%02d", i)).toList();
+		var codes = IntStream.range(from, from + count).mapToObj(i -> prefix + i).toList();
 		codes.stream().filter(tables::existsByCode).findFirst().ifPresent(c -> {
 			throw ApiException.conflict("Mã bàn " + c + " đã tồn tại");
 		});

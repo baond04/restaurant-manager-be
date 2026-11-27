@@ -44,7 +44,7 @@ public class ReservationController {
 		return reservations.page(query, cursor, limit);
 	}
 
-	@Operation(summary = "Đặt bàn (cả khách chưa đăng nhập), tự xác nhận nếu bàn trống trong ±2 giờ")
+	@Operation(summary = "Đặt bàn (cả khách chưa đăng nhập), tự xác nhận nếu bàn trống trong ±75 phút (1 tiếng ăn + 15 phút dọn)")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public ReservationResponse create(@Valid @RequestBody ReservationRequest req) {
