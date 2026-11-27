@@ -109,7 +109,7 @@ public class FloorController {
 		floors.deleteTable(id);
 	}
 
-	@Operation(summary = "Thêm nhiều bàn: tiền tố A, từ 1, 6 bàn → A01..A06")
+	@Operation(summary = "Thêm nhiều bàn: tiền tố A, từ 1, 6 bàn → A1..A6")
 	@PostMapping("/tables/bulk")
 	@ResponseStatus(HttpStatus.CREATED)
 	public List<String> bulk(@RequestBody BulkTablesRequest req) {
