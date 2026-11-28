@@ -26,7 +26,7 @@ public class ServiceRequestService {
 	@Transactional(readOnly = true)
 	public List<ServiceRequestResponse> list() {
 		CurrentUser p = CurrentUser.get();
-		boolean staff = p.isStaff() && p.canAny(Set.of("request:handle", "table:view", "report:view"));
+		boolean staff = p.isStaff() && p.canAny(Set.of("request:handle", "table:view", "report:view", "bill:view", "bill:pay"));
 		if (!staff && !p.isGuest()) {
 			throw ApiException.forbidden();
 		}
