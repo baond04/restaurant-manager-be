@@ -1,5 +1,7 @@
 # Hồ sơ dev: PostgreSQL và Redis lấy từ compose.yaml (spring-boot-docker-compose tự nối).
 spring:
+  config:
+    import: optional:file:.env[.properties]
   jpa:
     show-sql: false
   docker:

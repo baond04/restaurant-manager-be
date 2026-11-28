@@ -38,6 +38,7 @@ public class MailService {
 			h.setSubject(subject);
 			h.setText(html, true);
 			sender.send(msg);
+			log.info("Đã gửi email tới {}", to);
 		} catch (Exception e) {
 			log.warn("Không gửi được email tới {}: {}", to, e.getMessage());
 		}
