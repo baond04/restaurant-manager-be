@@ -1,17 +1,31 @@
 package com.restaurant.manager.repository;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 import com.restaurant.manager.entity.Schedule;
 
+import jakarta.persistence.LockModeType;
+
 public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select x from Schedule x where x.id = ?1")
+	Optional<Schedule> lockById(Long id);
 
 	boolean existsByShiftId(Long shiftId);
 
-	java.util.List<Schedule> findByDateBetween(java.time.LocalDate from, java.time.LocalDate to);
+	List<Schedule> findByDateBetween(LocalDate from, LocalDate to);
 
-	java.util.List<Schedule> findByEmployeeIdAndDateBetween(Long employeeId, java.time.LocalDate from, java.time.LocalDate to);
+	List<Schedule> findByEmployeeIdAndDateBetween(Long employeeId, LocalDate from, LocalDate to);
 
-	boolean existsByEmployeeIdAndShiftIdAndDateAndIdNot(Long employeeId, Long shiftId, java.time.LocalDate date, Long id);
+	List<Schedule> findByEmployeeIdAndDate(Long employeeId, LocalDate date);
+
+	boolean existsByEmployeeIdAndShiftIdAndDateAndIdNot(Long employeeId, Long shiftId, LocalDate date, Long id);
 
 }

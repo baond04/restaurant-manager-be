@@ -9,8 +9,10 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 /**
- * Gửi email HTML bất đồng bộ (không làm chậm thanh toán, đăng nhập). SMTP cấu hình qua MAIL_*.
- * Lỗi gửi chỉ ghi log: email là thông báo, không được làm hỏng nghiệp vụ đã xong.
+ * Gửi email HTML bất đồng bộ (không làm chậm thanh toán, đăng nhập). SMTP cấu
+ * hình qua MAIL_*.
+ * Lỗi gửi chỉ ghi log: email là thông báo, không được làm hỏng nghiệp vụ đã
+ * xong.
  */
 @Service
 public class MailService {

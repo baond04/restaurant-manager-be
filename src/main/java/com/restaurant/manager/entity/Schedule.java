@@ -1,5 +1,6 @@
 package com.restaurant.manager.entity;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 import jakarta.persistence.Column;
@@ -29,5 +30,6 @@ public class Schedule extends AuditableEntity {
 	@Column(name = "work_date")
 	private LocalDate date;
 	private String status = "SCHEDULED";
+	private Instant checkInAt;
 
 }
