@@ -12,6 +12,7 @@ public record ScheduleRequest(
 		@NotNull(groups = OnCreate.class) Long employeeId,
 		@NotNull(groups = OnCreate.class) Long shiftId,
 		Long areaId,
+		Boolean clearArea,
 		@NotNull(groups = OnCreate.class) LocalDate date,
 		@Pattern(regexp = "SCHEDULED|PRESENT|ABSENT") String status) {
 
@@ -23,7 +24,9 @@ public record ScheduleRequest(
 		if (shiftId != null) {
 			e.setShiftId(shiftId);
 		}
-		if (areaId != null) {
+		if (Boolean.TRUE.equals(clearArea)) {
+			e.setAreaId(null);
+		} else if (areaId != null) {
 			e.setAreaId(areaId);
 		}
 		if (date != null) {
