@@ -20,7 +20,6 @@ public record UserRequest(
 		@Pattern(regexp = "WORKING|ON_LEAVE|QUIT") String workStatus,
 		@PastOrPresent LocalDate hireDate,
 		@Pattern(regexp = "MALE|FEMALE|OTHER") String gender,
-		Set<Long> likeTagIds,
 		Set<Long> allergyTagIds) {
 
 	/** Chép các trường khác null vào entity. */
@@ -54,9 +53,6 @@ public record UserRequest(
 		}
 		if (gender != null) {
 			e.setGender(gender);
-		}
-		if (likeTagIds != null) {
-			e.setLikeTagIds(likeTagIds);
 		}
 		if (allergyTagIds != null) {
 			e.setAllergyTagIds(allergyTagIds);
