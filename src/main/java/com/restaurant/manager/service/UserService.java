@@ -26,7 +26,7 @@ public class UserService {
 
 	private static final Set<String> VIEW = Set.of("user:manage", "staff:view", "customer:view", "order:view", "bill:view", "dashboard:view", "report:view");
 	/** Trường khách được tự sửa trong hồ sơ. Mật khẩu đổi qua POST /auth/password (bắt buộc mật khẩu cũ). */
-	private static final Set<String> SELF = Set.of("fullName", "phone", "gender", "likeTagIds", "allergyTagIds");
+	private static final Set<String> SELF = Set.of("fullName", "phone", "gender", "allergyTagIds");
 
 	private final UserRepository users;
 	private final OrderRepository orders;

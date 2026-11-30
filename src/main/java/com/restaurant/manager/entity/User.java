@@ -46,10 +46,6 @@ public class User extends AuditableEntity {
 	private String gender;
 	private Instant lastLoginAt;
 	@ElementCollection(fetch = FetchType.EAGER)
-	@CollectionTable(name = "user_like_tags", joinColumns = @JoinColumn(name = "user_id"))
-	@Column(name = "tag_id")
-	private Set<Long> likeTagIds = new HashSet<>();
-	@ElementCollection(fetch = FetchType.EAGER)
 	@CollectionTable(name = "user_allergy_tags", joinColumns = @JoinColumn(name = "user_id"))
 	@Column(name = "tag_id")
 	private Set<Long> allergyTagIds = new HashSet<>();
