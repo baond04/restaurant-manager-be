@@ -8,7 +8,7 @@ import com.restaurant.manager.entity.ChatMessage;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
-	List<ChatMessage> findTop8BySessionIdOrderByCreatedAtDesc(String sessionId);
+	List<ChatMessage> findTop40BySessionIdOrderByCreatedAtDesc(String sessionId);
 
 	List<ChatMessage> findBySessionIdOrderByCreatedAtAscIdAsc(String sessionId);
 
