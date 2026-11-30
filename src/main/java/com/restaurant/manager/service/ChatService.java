@@ -23,6 +23,7 @@ import com.restaurant.manager.client.AiServiceClient;
 import com.restaurant.manager.dto.response.ChatSessionResponse;
 import com.restaurant.manager.entity.Area;
 import com.restaurant.manager.entity.Category;
+import com.restaurant.manager.entity.Ingredient;
 import com.restaurant.manager.entity.ChatMessage;
 import com.restaurant.manager.entity.ChatSession;
 import com.restaurant.manager.entity.Tag;
@@ -32,6 +33,7 @@ import com.restaurant.manager.repository.CategoryRepository;
 import com.restaurant.manager.repository.ChatMessageRepository;
 import com.restaurant.manager.repository.ChatSessionRepository;
 import com.restaurant.manager.repository.DiningTableRepository;
+import com.restaurant.manager.repository.IngredientRepository;
 import com.restaurant.manager.repository.ItemRepository;
 import com.restaurant.manager.repository.TagRepository;
 import com.restaurant.manager.repository.UserRepository;
@@ -50,6 +52,7 @@ public class ChatService {
 	private final ChatSessionRepository sessions;
 	private final ChatMessageRepository messages;
 	private final ItemRepository items;
+	private final IngredientRepository ingredients;
 	private final CategoryRepository categories;
 	private final TagRepository tags;
 	private final DiningTableRepository tables;
@@ -62,8 +65,9 @@ public class ChatService {
 
 	public ChatService(ChatSessionRepository sessions, ChatMessageRepository messages, ItemRepository items, CategoryRepository categories,
 			TagRepository tags, DiningTableRepository tables, AreaRepository areas, UserRepository users, StringRedisTemplate redis, JdbcTemplate jdbc,
-			AiServiceClient ai, Lookups lookups) {
+			AiServiceClient ai, Lookups lookups, IngredientRepository ingredients) {
 		this.lookups = lookups;
+		this.ingredients = ingredients;
 		this.sessions = sessions;
 		this.messages = messages;
 		this.items = items;
@@ -153,27 +157,62 @@ public class ChatService {
 		}
 	}
 
-	/** Huấn luyện lại mô hình gợi ý từ lượt gọi món đã thanh toán và đánh giá tốt (view v_interactions, migration V3). */
+	/**
+	 * Huấn luyện lại mô hình gợi ý GNN+GCL: tương tác từ lượt gọi món đã thanh toán và đánh giá tốt (view v_interactions),
+	 * kèm thực đơn (danh mục, thẻ, nguyên liệu) để AI dựng nút thuộc tính của đồ thị khách–món–thuộc tính.
+	 */
 	@Transactional(readOnly = true)
 	public Map<String, Object> retrain() {
 		CurrentUser.get().require("ai:manage");
-		List<Map<String, Object>> rows = jdbc.queryForList("select customer_id as \"customerId\", item_id as \"itemId\", weight from v_interactions");
 		try {
-			return ai.retrain(rows);
+			return train();
 		} catch (Exception e) {
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI service không phản hồi");
 		}
 	}
 
-	private Map<String, Object> context(CurrentUser p, ChatSession s, String message) {
+	/**
+	 * AI service giữ mô hình trong RAM: hộp AI khởi động lại (hoặc mới chạy lần đầu) thì mô hình trống, trợ lý chỉ xếp theo
+	 * thứ tự thực đơn. Mỗi phút hỏi /health; chưa có mô hình thì tự huấn luyện, không phải chờ quản lý bấm nút.
+	 */
+	@org.springframework.scheduling.annotation.Scheduled(initialDelay = 30_000, fixedDelay = 60_000)
+	@Transactional(readOnly = true)
+	public void trainIfEmpty() {
+		try {
+			if (ai.health().get("recommender") instanceof Map<?, ?> rec && !Boolean.TRUE.equals(rec.get("trained"))) {
+				var meta = train();
+				log.info("AI chưa có mô hình gợi ý, đã tự huấn luyện: {}", meta);
+			}
+		} catch (Exception e) {
+			log.debug("AI service chưa sẵn sàng: {}", e.getMessage());
+		}
+	}
+
+	private Map<String, Object> train() {
+		List<Map<String, Object>> rows = jdbc.queryForList("select customer_id as \"customerId\", item_id as \"itemId\", weight from v_interactions");
+		return ai.retrain(Map.of("interactions", rows, "items", menu()));
+	}
+
+	/**
+	 * Thực đơn gửi sang AI: thẻ (Chay, Cay, Sống/tái, Có cồn, nguyên liệu chính) và nguyên liệu trong công thức (bảng recipe),
+	 * để lọc dị ứng theo thành phần thật dù món thiếu thẻ.
+	 */
+	private List<Map<String, Object>> menu() {
 		Map<Long, String> cats = categories.findAll().stream().collect(Collectors.toMap(Category::getId, Category::getName));
 		Map<Long, String> tagNames = tags.findAll().stream().collect(Collectors.toMap(Tag::getId, Tag::getName));
-		var menu = items.findByDeletedAtIsNullOrderById().stream()
+		Map<Long, String> ingNames = ingredients.findAll().stream().collect(Collectors.toMap(Ingredient::getId, Ingredient::getName));
+		return items.findByDeletedAtIsNullOrderById().stream()
 				.map(i -> Map.<String, Object>of("id", i.getId(), "name", i.getName(), "description", Objects.requireNonNullElse(i.getDescription(), ""),
 						"price", i.getPrice(), "category", cats.getOrDefault(i.getCategoryId(), ""),
 						"tags", i.getTagIds().stream().map(tagNames::get).filter(Objects::nonNull).toList(),
+						"ingredients", i.getRecipe().stream().map(r -> ingNames.get(r.getIngredientId())).filter(Objects::nonNull).distinct().toList(),
 						"spicyLevel", i.getSpicyLevel(), "isAvailable", i.getIsAvailable()))
 				.toList();
+	}
+
+	private Map<String, Object> context(CurrentUser p, ChatSession s, String message) {
+		Map<Long, String> tagNames = tags.findAll().stream().collect(Collectors.toMap(Tag::getId, Tag::getName));
+		var menu = menu();
 		List<String> allergy = new ArrayList<>();
 		if (p.isCustomer()) {
 			users.findById(p.userId()).ifPresent(u -> u.getAllergyTagIds().forEach(t -> allergy.add(tagNames.get(t))));
@@ -182,7 +221,8 @@ public class ChatService {
 		var free = tables.findAll().stream().filter(t -> "AVAILABLE".equals(t.getStatus()) && Boolean.TRUE.equals(t.getIsActive()))
 				.sorted((a, b) -> b.getSeats() - a.getSeats()).limit(12) // bàn lớn trước: câu hỏi cho nhóm đông vẫn thấy bàn đủ chỗ
 				.map(t -> t.getCode() + " (" + t.getSeats() + " chỗ, " + areaNames.get(t.getAreaId()) + ")").toList();
-		var history = messages.findTop8BySessionIdOrderByCreatedAtDesc(s.getId()).reversed().stream()
+		// 40 tin (20 lượt khách): AI dựng lại ràng buộc của cả phiên từ mọi câu khách; prompt LLM tự cắt còn 8 tin gần nhất
+		var history = messages.findTop40BySessionIdOrderByCreatedAtDesc(s.getId()).reversed().stream()
 				.map(m -> Map.<String, Object>of("role", m.getRole(), "content", m.getContent(), "itemIds", ids(m.getItemIds()))).toList();
 		var req = new HashMap<String, Object>();
 		req.put("message", message);

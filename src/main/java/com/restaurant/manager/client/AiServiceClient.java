@@ -32,8 +32,9 @@ public class AiServiceClient {
 	}
 
 	@SuppressWarnings("unchecked")
-	public Map<String, Object> retrain(List<Map<String, Object>> interactions) {
-		return http.post().uri("/admin/retrain").header("X-Internal-Key", key).contentType(MediaType.APPLICATION_JSON).body(interactions).retrieve()
+	/** body: {interactions: [{customerId, itemId, weight}], items: [món kèm danh mục, thẻ, nguyên liệu]}. */
+	public Map<String, Object> retrain(Map<String, Object> body) {
+		return http.post().uri("/admin/retrain").header("X-Internal-Key", key).contentType(MediaType.APPLICATION_JSON).body(body).retrieve()
 				.body(Map.class);
 	}
 

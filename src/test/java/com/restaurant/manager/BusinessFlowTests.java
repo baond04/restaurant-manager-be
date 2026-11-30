@@ -283,10 +283,10 @@ class BusinessFlowTests {
 		String staff = login(STAFF, "STAFF");
 		String c = login("baotran1@gmail.com", "CUSTOMER");
 		long me = jdbc.queryForObject("select id from users where email = 'baotran1@gmail.com'", Long.class);
-		long t = tableId("A06");
+		long t = tableId("A6");
 		long order = call(post("/api/v1/tables/" + t + "/open"), staff, java.util.Map.of("guestCount", 1), 200).get("id").asLong();
 		// Bàn đã mở: xác nhận thì vào đơn đang mở (không mở đơn thứ hai) và gắn tài khoản khách
-		JsonNode req = call(post("/api/v1/table-sessions/requests"), c, java.util.Map.of("tableCode", "A06"), 201);
+		JsonNode req = call(post("/api/v1/table-sessions/requests"), c, java.util.Map.of("tableCode", "A6"), 201);
 		assertThat(call(post("/api/v1/join-requests/" + req.get("id").asLong() + "/approve"), staff, null, 200).get("orderId").asLong()).isEqualTo(order);
 		String guest = call(get("/api/v1/table-sessions/requests/" + req.get("id").asLong() + "?secret=" + req.get("secret").asString()), null, null, 200)
 				.get("token").asString();

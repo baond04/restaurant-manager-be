@@ -153,7 +153,7 @@ class PaginationTests {
 		for (int i = 1; i < res.size(); i++) {
 			assertThat(Instant.parse(res.get(i).get("time").asString())).isAfterOrEqualTo(Instant.parse(res.get(i - 1).get("time").asString()));
 		}
-		List<JsonNode> reviews = all("/api/v1/reviews?limit=5", m);
+		List<JsonNode> reviews = all("/api/v1/reviews?limit=100", m); // demo có hơn 13 nghìn đánh giá (V13)
 		assertThat(reviews).hasSize(jdbc.queryForObject("select count(*) from reviews", Integer.class));
 		assertDescending(reviews, "createdAt");
 		reviews.forEach(r -> assertThat(r.get("customerName").asString()).isNotBlank());
