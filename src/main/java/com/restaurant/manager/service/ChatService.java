@@ -40,7 +40,7 @@ import com.restaurant.manager.repository.UserRepository;
 import com.restaurant.manager.security.CurrentUser;
 
 /**
- * Trợ lý hội thoại: ghép ngữ cảnh (thực đơn có trạng thái còn/hết, dị ứng của khách, bàn trống, lịch sử) rồi gọi AI service.
+ * Trợ lý hội thoại: ghép ngữ cảnh (thực đơn có trạng thái còn/hết, dị ứng của khách, bàn trống, thông tin nhà hàng, lịch sử) rồi gọi AI service.
  * AI service lỗi thì vẫn trả lời bằng món phổ biến đã lọc dị ứng và món hết, để trợ lý không ngừng hoạt động.
  */
 @Service
@@ -62,10 +62,12 @@ public class ChatService {
 	private final JdbcTemplate jdbc;
 	private final Lookups lookups;
 	private final AiServiceClient ai;
+	private final SettingsService settings;
 
 	public ChatService(ChatSessionRepository sessions, ChatMessageRepository messages, ItemRepository items, CategoryRepository categories,
 			TagRepository tags, DiningTableRepository tables, AreaRepository areas, UserRepository users, StringRedisTemplate redis, JdbcTemplate jdbc,
-			AiServiceClient ai, Lookups lookups, IngredientRepository ingredients) {
+			AiServiceClient ai, Lookups lookups, IngredientRepository ingredients, SettingsService settings) {
+		this.settings = settings;
 		this.lookups = lookups;
 		this.ingredients = ingredients;
 		this.sessions = sessions;
@@ -231,6 +233,8 @@ public class ChatService {
 		req.put("allergyTags", allergy);
 		req.put("freeTables", free);
 		req.put("menu", menu);
+		// giờ mở cửa, địa chỉ, điện thoại, quy định ở trang Cài đặt: quản lý sửa trên web thì trợ lý trả lời theo ngay
+		req.put("restaurantInfo", settings.publicInfo());
 		return req;
 	}
 

@@ -27,6 +27,7 @@ services:
     environment:
       AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-change-me-internal}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}  # để trống: trợ lý trả lời bằng câu mẫu dự phòng
+    volumes: [ai-data:/data] # ChromaDB (Vector DB của trợ lý): giữ vector thực đơn khi dựng lại container
 
   be:
     build: ..
@@ -66,5 +67,6 @@ services:
 
 volumes:
   pg-data:
+  ai-data:
   redis-data:
   uploads:
