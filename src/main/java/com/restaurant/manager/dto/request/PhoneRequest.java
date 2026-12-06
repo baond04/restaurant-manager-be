@@ -1,5 +1,5 @@
 package com.restaurant.manager.dto.request;
 
-/** Số điện thoại khách có tài khoản. */
-public record PhoneRequest(String phone) {
+/** Email hoặc số điện thoại khách có tài khoản. */
+public record PhoneRequest(String phone, String email) {
 }

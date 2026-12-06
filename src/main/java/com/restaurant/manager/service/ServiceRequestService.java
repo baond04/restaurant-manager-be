@@ -12,15 +12,18 @@ import com.restaurant.manager.entity.ServiceRequest;
 import com.restaurant.manager.exception.ApiException;
 import com.restaurant.manager.repository.ServiceRequestRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /** Yêu cầu của khách tại bàn (gọi nhân viên, tính tiền, thêm nước); nhân viên nhận rồi đánh dấu xong. */
 @Service
 public class ServiceRequestService {
 
 	private final ServiceRequestRepository requests;
+	private final RealtimePublisher realtime;
 
-	public ServiceRequestService(ServiceRequestRepository requests) {
+	public ServiceRequestService(ServiceRequestRepository requests, RealtimePublisher realtime) {
 		this.requests = requests;
+		this.realtime = realtime;
 	}
 
 	@Transactional(readOnly = true)
@@ -48,7 +51,9 @@ public class ServiceRequestService {
 		s.setTableId(p.tableId());
 		s.setOrderId(p.orderId());
 		s.setType(type);
-		return ServiceRequestResponse.of(requests.save(s));
+		ServiceRequestResponse out = ServiceRequestResponse.of(requests.save(s));
+		realtime.publish("/topic/service", "/topic/nav", "/topic/bills", "/topic/order/" + p.orderId());
+		return out;
 	}
 
 	@Transactional
@@ -66,6 +71,7 @@ public class ServiceRequestService {
 		if (s.getHandledBy() == null) {
 			s.setHandledBy(p.userId());
 		}
+		realtime.publish("/topic/service", "/topic/nav", "/topic/bills", "/topic/order/" + s.getOrderId());
 		return ServiceRequestResponse.of(s);
 	}
 

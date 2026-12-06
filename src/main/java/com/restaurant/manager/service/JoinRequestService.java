@@ -29,6 +29,7 @@ import com.restaurant.manager.repository.JoinRequestRepository;
 import com.restaurant.manager.repository.OrderRepository;
 import com.restaurant.manager.security.CurrentUser;
 import com.restaurant.manager.security.JwtService;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /**
  * Vào bàn không cần QR: khách nhập tên bàn (kèm món chọn sẵn ở nhà), nhân viên thấy khách tại bàn thì xác nhận.
@@ -50,9 +51,10 @@ public class JoinRequestService {
 	private final OrderService orderService;
 	private final Lookups lookups;
 	private final JwtService jwt;
+	private final RealtimePublisher realtime;
 
 	public JoinRequestService(JoinRequestRepository requests, DiningTableRepository tables, ItemRepository items, OrderRepository orders,
-			OrderService orderService, Lookups lookups, JwtService jwt) {
+			OrderService orderService, Lookups lookups, JwtService jwt, RealtimePublisher realtime) {
 		this.requests = requests;
 		this.tables = tables;
 		this.items = items;
@@ -60,6 +62,7 @@ public class JoinRequestService {
 		this.orderService = orderService;
 		this.lookups = lookups;
 		this.jwt = jwt;
+		this.realtime = realtime;
 	}
 
 	@Transactional
@@ -108,6 +111,7 @@ public class JoinRequestService {
 		r.setGuestCount(guests);
 		r.setSecret(HexFormat.of().formatHex(bytes(24)));
 		requests.save(r);
+		realtime.publish("/topic/joins", "/topic/nav", "/topic/join/" + r.getId());
 		return new JoinStatusResponse(r.getId(), r.getSecret(), r.getStatus(), t.getId(), t.getCode(), null, null, null);
 	}
 
@@ -128,6 +132,7 @@ public class JoinRequestService {
 		}
 		r.setStatus("CANCELLED");
 		r.setHandledAt(Instant.now());
+		realtime.publish("/topic/joins", "/topic/nav", "/topic/join/" + r.getId());
 		return new JoinStatusResponse(r.getId(), null, r.getStatus(), r.getTableId(), code(r.getTableId()), null, null, null);
 	}
 
@@ -185,6 +190,8 @@ public class JoinRequestService {
 		r.setStatus("APPROVED");
 		r.setOrderId(orderId);
 		handled(r, p);
+		realtime.publish("/topic/joins", "/topic/nav", "/topic/join/" + r.getId(), "/topic/tables", "/topic/orders", "/topic/kitchen",
+				"/topic/order/" + orderId, r.getCustomerId() != null ? "/topic/customer/" + r.getCustomerId() : null);
 		return new JoinStatusResponse(r.getId(), null, r.getStatus(), r.getTableId(), code(r.getTableId()), null, null, orderId);
 	}
 
@@ -196,6 +203,7 @@ public class JoinRequestService {
 		r.setStatus("REJECTED");
 		r.setReason(reason == null || reason.isBlank() ? "Nhân viên chưa xác nhận được khách tại bàn này" : trim(reason, 255));
 		handled(r, p);
+		realtime.publish("/topic/joins", "/topic/nav", "/topic/join/" + r.getId());
 		return new JoinStatusResponse(r.getId(), null, r.getStatus(), r.getTableId(), code(r.getTableId()), r.getReason(), null, null);
 	}
 

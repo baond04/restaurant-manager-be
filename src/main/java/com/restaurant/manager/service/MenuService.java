@@ -21,6 +21,7 @@ import com.restaurant.manager.repository.CategoryRepository;
 import com.restaurant.manager.repository.ItemRepository;
 import com.restaurant.manager.repository.TagRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /** Thực đơn: danh mục, thẻ, món. Ai cũng xem được; công thức (giá vốn) chỉ nhân viên xem; sửa cần menu:write. */
 @Service
@@ -33,9 +34,11 @@ public class MenuService {
 	private final ItemRepository items;
 
 	private final AuditService audit;
+	private final RealtimePublisher realtime;
 
-	public MenuService(CategoryRepository categories, TagRepository tags, ItemRepository items, AuditService audit) {
+	public MenuService(CategoryRepository categories, TagRepository tags, ItemRepository items, AuditService audit, RealtimePublisher realtime) {
 		this.audit = audit;
+		this.realtime = realtime;
 		this.categories = categories;
 		this.tags = tags;
 		this.items = items;
@@ -51,7 +54,9 @@ public class MenuService {
 		CurrentUser.get().require(WRITE);
 		var e = new Category();
 		req.applyTo(e);
-		return CategoryResponse.of(categories.save(e));
+		CategoryResponse out = CategoryResponse.of(categories.save(e));
+		realtime.publish("/topic/items");
+		return out;
 	}
 
 	@Transactional
@@ -59,6 +64,7 @@ public class MenuService {
 		CurrentUser.get().require(WRITE);
 		Category e = Repos.find(categories, id);
 		req.applyTo(e);
+		realtime.publish("/topic/items");
 		return CategoryResponse.of(e);
 	}
 
@@ -69,6 +75,7 @@ public class MenuService {
 			throw ApiException.conflict("Danh mục còn món. Chuyển món sang danh mục khác trước.");
 		}
 		categories.delete(Repos.find(categories, id));
+		realtime.publish("/topic/items");
 	}
 
 	@Transactional(readOnly = true)
@@ -81,7 +88,9 @@ public class MenuService {
 		CurrentUser.get().require(WRITE);
 		var e = new Tag();
 		req.applyTo(e);
-		return TagResponse.of(tags.save(e));
+		TagResponse out = TagResponse.of(tags.save(e));
+		realtime.publish("/topic/items");
+		return out;
 	}
 
 	@Transactional
@@ -89,6 +98,7 @@ public class MenuService {
 		CurrentUser.get().require(WRITE);
 		Tag e = Repos.find(tags, id);
 		req.applyTo(e);
+		realtime.publish("/topic/items");
 		return TagResponse.of(e);
 	}
 
@@ -98,6 +108,7 @@ public class MenuService {
 		Tag t = Repos.find(tags, id);
 		items.findAll().forEach(i -> i.getTagIds().remove(id)); // gỡ thẻ khỏi các món trước khi xóa
 		tags.delete(t);
+		realtime.publish("/topic/items");
 	}
 
 	@Transactional(readOnly = true)
@@ -113,7 +124,9 @@ public class MenuService {
 		requireRecipe(req, true);
 		var e = new Item();
 		req.applyTo(e);
-		return ItemResponse.of(items.save(e));
+		ItemResponse out = ItemResponse.of(items.save(e));
+		realtime.publish("/topic/items");
+		return out;
 	}
 
 	@Transactional
@@ -129,6 +142,7 @@ public class MenuService {
 		if (req.price() != null && !req.price().equals(oldPrice)) {
 			audit.log("CHANGE_PRICE", "item", e.getId(), e.getName() + ": " + oldPrice + "đ → " + e.getPrice() + "đ");
 		}
+		realtime.publish("/topic/items");
 		return ItemResponse.of(e);
 	}
 
@@ -141,6 +155,7 @@ public class MenuService {
 			audit.log(available ? "AVAILABLE" : "SOLD_OUT", "item", e.getId(), (available ? "Mở bán lại " : "Báo hết ") + e.getName());
 		}
 		e.setIsAvailable(available);
+		realtime.publish("/topic/items");
 		return ItemResponse.of(e);
 	}
 
@@ -167,6 +182,7 @@ public class MenuService {
 	public void deleteItem(long id) {
 		CurrentUser.get().require(WRITE);
 		Repos.find(items, id).setDeletedAt(Instant.now());
+		realtime.publish("/topic/items");
 	}
 
 	private static ItemResponse withoutRecipe(Item i) {

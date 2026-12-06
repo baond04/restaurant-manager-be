@@ -24,6 +24,7 @@ import com.restaurant.manager.repository.InventoryTransactionRepository;
 import com.restaurant.manager.repository.ItemRepository;
 import com.restaurant.manager.repository.KeysetQuery;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /** Nguyên liệu và phiếu kho. Tồn kho chỉ đổi qua phiếu (nhập, xuất, điều chỉnh) hoặc khi gọi món (trừ theo công thức). */
 @Service
@@ -36,9 +37,12 @@ public class InventoryService {
 	private final JdbcTemplate jdbc;
 
 	private final AuditService audit;
+	private final RealtimePublisher realtime;
 
-	public InventoryService(IngredientRepository ingredients, InventoryTransactionRepository txs, ItemRepository items, JdbcTemplate jdbc, AuditService audit) {
+	public InventoryService(IngredientRepository ingredients, InventoryTransactionRepository txs, ItemRepository items, JdbcTemplate jdbc, AuditService audit,
+			RealtimePublisher realtime) {
 		this.audit = audit;
+		this.realtime = realtime;
 		this.jdbc = jdbc;
 		this.ingredients = ingredients;
 		this.txs = txs;
@@ -60,6 +64,7 @@ public class InventoryService {
 		if (req.stock() != null && req.stock().signum() > 0) { // tồn đầu kỳ đi qua phiếu nhập để sổ kho khớp tồn
 			addTransaction(new TxRequest(e.getId(), "IMPORT", req.stock(), e.getCost(), "Tồn đầu kỳ"));
 		}
+		realtime.publish("/topic/inventory", "/topic/dashboard");
 		return IngredientResponse.of(e);
 	}
 
@@ -68,6 +73,7 @@ public class InventoryService {
 		CurrentUser.get().require("inventory:write");
 		Ingredient e = Repos.find(ingredients, id);
 		req.applyTo(e);
+		realtime.publish("/topic/inventory", "/topic/dashboard");
 		return IngredientResponse.of(e);
 	}
 
@@ -78,6 +84,7 @@ public class InventoryService {
 			throw ApiException.conflict("Nguyên liệu đang dùng trong công thức món.");
 		}
 		ingredients.delete(Repos.find(ingredients, id));
+		realtime.publish("/topic/inventory", "/topic/dashboard");
 	}
 
 	/** Phiếu kho mới nhất trước, phân trang theo con trỏ. */
@@ -151,6 +158,7 @@ public class InventoryService {
 		if (adjusted > 0) {
 			audit.log("STOCKTAKE", "ingredient", null, note + " · lệch " + adjusted + " nguyên liệu (" + value + "đ): " + String.join(", ", details));
 		}
+		realtime.publish("/topic/inventory", "/topic/dashboard");
 		return new StocktakeResult(req.lines().size(), adjusted, value);
 	}
 
@@ -191,7 +199,9 @@ public class InventoryService {
 		if (!"IMPORT".equals(req.type())) {
 			audit.log(req.type(), "ingredient", ing.getId(), ing.getName() + " " + (delta.signum() > 0 ? "+" : "") + delta.stripTrailingZeros().toPlainString() + " " + ing.getUnit() + ": " + req.note().trim());
 		}
-		return InventoryTransactionResponse.of(txs.save(tx));
+		InventoryTransactionResponse out = InventoryTransactionResponse.of(txs.save(tx));
+		realtime.publish("/topic/inventory", "/topic/dashboard");
+		return out;
 	}
 
 	/** Trừ kho theo công thức khi gọi món; thiếu thì kho về 0 và vẫn ghi phiếu để quản lý thấy chênh lệch. */
@@ -210,6 +220,9 @@ public class InventoryService {
 			tx.setOrderItemId(line.getId());
 			txs.save(tx);
 		}
+		if (!item.getRecipe().isEmpty()) {
+			realtime.publish("/topic/inventory", "/topic/dashboard");
+		}
 	}
 
 	/**
@@ -218,7 +231,8 @@ public class InventoryService {
 	 */
 	@Transactional
 	public void release(OrderItem line, boolean waste, Long employeeId) {
-		for (InventoryTransaction used : txs.findByOrderItemIdAndType(line.getId(), "CONSUME")) {
+		List<InventoryTransaction> list = txs.findByOrderItemIdAndType(line.getId(), "CONSUME");
+		for (InventoryTransaction used : list) {
 			Ingredient ing = ingredients.lockById(used.getIngredientId()).orElseThrow();
 			if (!waste) {
 				ing.setStock(ing.getStock().add(used.getQty()));
@@ -232,6 +246,9 @@ public class InventoryService {
 			tx.setOrderItemId(line.getId());
 			tx.setEmployeeId(employeeId);
 			txs.save(tx);
+		}
+		if (!list.isEmpty()) {
+			realtime.publish("/topic/inventory", "/topic/dashboard");
 		}
 	}
 

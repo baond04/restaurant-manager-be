@@ -24,15 +24,18 @@ import com.restaurant.manager.entity.DiningTable;
 import com.restaurant.manager.entity.Item;
 import com.restaurant.manager.entity.Order;
 import com.restaurant.manager.entity.OrderItem;
+import com.restaurant.manager.entity.Reservation;
 import com.restaurant.manager.exception.ApiException;
 import com.restaurant.manager.repository.DiningTableRepository;
 import com.restaurant.manager.repository.ItemRepository;
 import com.restaurant.manager.repository.KeysetQuery;
 import com.restaurant.manager.repository.OrderItemRepository;
 import com.restaurant.manager.repository.OrderRepository;
+import com.restaurant.manager.repository.ReservationRepository;
 import com.restaurant.manager.repository.ServiceRequestRepository;
 import com.restaurant.manager.repository.UserRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /**
  * Phiên bàn và gọi món. Món gọi xong ở PENDING (chờ bếp), bếp nhận nấu (COOKING), nấu xong là ra món luôn (SERVED).
@@ -51,6 +54,7 @@ public class OrderService {
 	private final DiningTableRepository tables;
 	private final ItemRepository items;
 	private final ServiceRequestRepository requests;
+	private final ReservationRepository reservations;
 	private final InventoryService inventory;
 	private final UserRepository users;
 	private final JdbcTemplate jdbc;
@@ -59,10 +63,13 @@ public class OrderService {
 	static final List<String> LIFECYCLE = List.of("PENDING", "COOKING", "READY", "SERVED");
 
 	private final AuditService audit;
+	private final RealtimePublisher realtime;
 
 	public OrderService(OrderRepository orders, OrderItemRepository lines, DiningTableRepository tables, ItemRepository items,
-			ServiceRequestRepository requests, InventoryService inventory, UserRepository users, JdbcTemplate jdbc, AuditService audit) {
+			ServiceRequestRepository requests, ReservationRepository reservations, InventoryService inventory, UserRepository users,
+			JdbcTemplate jdbc, AuditService audit, RealtimePublisher realtime) {
 		this.audit = audit;
+		this.realtime = realtime;
 		this.users = users;
 		this.jdbc = jdbc;
 		this.orders = orders;
@@ -70,6 +77,7 @@ public class OrderService {
 		this.tables = tables;
 		this.items = items;
 		this.requests = requests;
+		this.reservations = reservations;
 		this.inventory = inventory;
 	}
 
@@ -124,7 +132,7 @@ public class OrderService {
 	}
 
 	/** Ai đang ngồi bàn: giờ mở, nhân viên mở hoặc xác nhận, khách có tài khoản, lượt đặt bàn, tên khách nhập khi vào bàn trên web. */
-	public record OrderInfo(long orderId, Instant openedAt, String openedBy, String customerName, String customerPhone,
+	public record OrderInfo(long orderId, Instant openedAt, String openedBy, String customerName, String customerPhone, String customerEmail,
 			Long reservationId, String reservationName, String reservationPhone, Instant reservationTime, String webGuestName) {
 	}
 
@@ -132,7 +140,7 @@ public class OrderService {
 	public OrderInfo info(long orderId) {
 		CurrentUser.get().requireAny(VIEW);
 		return jdbc.query("""
-				select o.opened_at, ob.full_name opened_by, c.full_name customer_name, c.phone customer_phone,
+				select o.opened_at, ob.full_name opened_by, c.full_name customer_name, c.phone customer_phone, c.email customer_email,
 				       r.id reservation_id, r.guest_name reservation_name, r.guest_phone reservation_phone, r.time reservation_time,
 				       (select j.guest_name from join_requests j where j.order_id = o.id and j.status = 'APPROVED' order by j.id limit 1) web_guest_name
 				from orders o
@@ -140,16 +148,29 @@ public class OrderService {
 				left join users c on c.id = o.customer_id
 				left join reservations r on r.id = o.reservation_id
 				where o.id = ?""", (rs, i) -> new OrderInfo(orderId, rs.getTimestamp("opened_at").toInstant(), rs.getString("opened_by"),
-				rs.getString("customer_name"), rs.getString("customer_phone"), rs.getObject("reservation_id", Long.class),
-				rs.getString("reservation_name"), rs.getString("reservation_phone"),
+				rs.getString("customer_name"), rs.getString("customer_phone"), rs.getString("customer_email"),
+				rs.getObject("reservation_id", Long.class), rs.getString("reservation_name"), rs.getString("reservation_phone"),
 				rs.getTimestamp("reservation_time") == null ? null : rs.getTimestamp("reservation_time").toInstant(), rs.getString("web_guest_name")), orderId)
 				.stream().findFirst().orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn"));
 	}
 
 	@Transactional
 	public OrderResponse open(long tableId, int guestCount, Long reservationId, Long customerId, String customerPhone) {
+		return open(tableId, guestCount, reservationId, customerId, customerPhone, null);
+	}
+
+	@Transactional
+	public OrderResponse open(long tableId, int guestCount, Long reservationId, Long customerId, String customerPhone, String customerEmail) {
 		CurrentUser p = CurrentUser.get();
 		p.require("table:operate");
+		// Khóa lượt đặt trước khi khóa bàn (cùng thứ tự với ReservationService) để tránh khóa chéo.
+		Reservation reservation = null;
+		if (reservationId != null) {
+			reservation = reservations.lockById(reservationId).orElseThrow(() -> ApiException.notFound("Không tìm thấy lượt đặt"));
+			if (Set.of("CANCELLED", "NO_SHOW", "COMPLETED").contains(reservation.getStatus())) {
+				throw ApiException.conflict("Lượt đặt đã kết thúc");
+			}
+		}
 		DiningTable t = lockTable(tableId);
 		if (!Boolean.TRUE.equals(t.getIsActive())) {
 			throw ApiException.conflict("Bàn " + t.getCode() + " đang ngừng dùng");
@@ -157,15 +178,31 @@ public class OrderService {
 		if ("OCCUPIED".equals(t.getStatus())) {
 			throw ApiException.conflict("Bàn " + t.getCode() + " đang có khách");
 		}
+		Long cid = resolveCustomerId(customerId, customerEmail, customerPhone);
+		if (reservation != null) {
+			if (cid == null) {
+				cid = reservation.getCustomerId();
+			} else if (reservation.getCustomerId() == null) {
+				reservation.setCustomerId(cid);
+			}
+			if ("CONFIRMED".equals(reservation.getStatus())) {
+				reservation.setStatus("SEATED");
+			}
+		}
 		var o = new Order();
 		o.setTableId(tableId);
 		o.setReservationId(reservationId);
-		o.setCustomerId(customerId != null ? customerId : customerIdByPhone(customerPhone));
+		o.setCustomerId(cid);
 		o.setOpenedBy(p.userId());
 		o.setGuestCount(Math.max(1, guestCount));
 		t.setStatus("OCCUPIED");
 		requests.closeByTableAndType(tableId, "OPEN_TABLE"); // khách đã báo mở bàn thì yêu cầu đó xong
-		return OrderResponse.of(orders.save(o));
+		Order saved = orders.save(o);
+		publishOrderTopics(saved, false);
+		realtime.publish("/topic/tables", "/topic/service", "/topic/nav",
+				reservation != null ? "/topic/reservations" : null,
+				reservation != null ? "/topic/reservations/availability" : null);
+		return OrderResponse.of(saved);
 	}
 
 	@Transactional
@@ -179,6 +216,7 @@ public class OrderService {
 		lockTable(o.getTableId()).setStatus("CLEANING");
 		o.setTableId(toTableId);
 		to.setStatus("OCCUPIED");
+		realtime.publish("/topic/tables", "/topic/orders", "/topic/kitchen", "/topic/order/" + o.getId());
 		return OrderResponse.of(o);
 	}
 
@@ -225,6 +263,7 @@ public class OrderService {
 			line.setSource(Arrays.asList("MENU", "CHATBOT", "STAFF").contains(l.source()) ? l.source() : fallback);
 			inventory.consume(it, qty, lines.save(line));
 		}
+		publishOrderTopics(o, true);
 		return OrderResponse.of(o);
 	}
 
@@ -239,7 +278,9 @@ public class OrderService {
 		o.setClosedAt(Instant.now());
 		if (o.getTableId() != null) {
 			lockTable(o.getTableId()).setStatus("AVAILABLE");
+			realtime.publish("/topic/tables");
 		}
+		publishOrderTopics(o, false);
 		return OrderResponse.of(o);
 	}
 
@@ -274,6 +315,7 @@ public class OrderService {
 		l.setStatus("CANCELLED");
 		l.setCancelReason(reason.trim());
 		l.setStatusAt(Instant.now());
+		publishOrderTopics(o, true);
 		return OrderItemResponse.of(l);
 	}
 
@@ -294,6 +336,7 @@ public class OrderService {
 		}
 		l.setStatus(status);
 		l.setStatusAt(Instant.now());
+		realtime.publish("/topic/kitchen", "/topic/orders", "/topic/order/" + l.getOrderId(), "/topic/nav", "/topic/bills");
 		return OrderItemResponse.of(l);
 	}
 
@@ -308,6 +351,7 @@ public class OrderService {
 		if (l.getConfirmedAt() == null) {
 			l.setConfirmedAt(Instant.now());
 		}
+		realtime.publish("/topic/orders", "/topic/order/" + l.getOrderId());
 		return OrderItemResponse.of(l);
 	}
 
@@ -323,6 +367,7 @@ public class OrderService {
 				l.setConfirmedAt(now);
 			}
 		}
+		realtime.publish("/topic/orders", "/topic/order/" + orderId);
 		return list.stream().map(OrderItemResponse::of).toList();
 	}
 
@@ -344,13 +389,72 @@ public class OrderService {
 				.map(l -> KitchenLineResponse.of(l, orderTable.get(l.getOrderId()), itemById.get(l.getItemId()))).toList();
 	}
 
-	/** Gắn khách có tài khoản (tìm theo số điện thoại) vào đơn đang mở: đơn hiện trong lịch sử ăn và được tích điểm. */
+	/** Gắn khách có tài khoản (theo email hoặc số điện thoại) vào đơn đang mở: lưu lịch sử bàn, đặt bàn (nếu có), gọi món và hóa đơn. */
 	@Transactional
 	public OrderResponse attachCustomer(long orderId, String phone) {
+		return attachCustomer(orderId, phone, null);
+	}
+
+	@Transactional
+	public OrderResponse attachCustomer(long orderId, String phone, String email) {
 		CurrentUser.get().require("order:create");
 		Order o = openOrder(orderId);
-		o.setCustomerId(customerIdByPhone(phone));
+		Long cid = resolveCustomerId(null, email, phone);
+		if (cid == null) {
+			throw ApiException.badRequest("Nhập email hoặc số điện thoại khách");
+		}
+		o.setCustomerId(cid);
+		boolean reservationUpdated = syncReservation(o.getReservationId(), cid, false);
+		publishOrderTopics(o, false);
+		if (reservationUpdated) {
+			realtime.publish("/topic/reservations", "/topic/reservations/availability");
+		}
 		return OrderResponse.of(o);
+	}
+
+	boolean syncReservation(Long reservationId, Long customerId, boolean complete) {
+		if (reservationId == null) {
+			return false;
+		}
+		Reservation r = reservations.findById(reservationId).orElse(null);
+		if (r == null) {
+			return false;
+		}
+		boolean changed = false;
+		if (customerId != null && r.getCustomerId() == null) {
+			r.setCustomerId(customerId);
+			changed = true;
+		}
+		if (complete && Set.of("CONFIRMED", "SEATED").contains(r.getStatus())) {
+			r.setStatus("COMPLETED");
+			changed = true;
+		}
+		return changed;
+	}
+
+	private void publishOrderTopics(Order o, boolean kitchenChanged) {
+		realtime.publish("/topic/orders", "/topic/order/" + o.getId(), "/topic/nav", "/topic/dashboard",
+				kitchenChanged ? "/topic/kitchen" : null,
+				kitchenChanged ? "/topic/bills" : null,
+				o.getCustomerId() != null ? "/topic/customer/" + o.getCustomerId() : null);
+	}
+
+	Long resolveCustomerId(Long customerId, String customerEmail, String customerPhone) {
+		if (customerId != null) {
+			return customerId;
+		}
+		if (customerEmail != null && !customerEmail.isBlank()) {
+			return customerIdByEmail(customerEmail);
+		}
+		return customerIdByPhone(customerPhone);
+	}
+
+	Long customerIdByEmail(String email) {
+		if (email == null || email.isBlank()) {
+			return null;
+		}
+		String e = email.trim().toLowerCase(java.util.Locale.ROOT);
+		return requireCustomer(users.findByEmailIgnoreCase(e), "Không có khách hàng nào dùng email " + e);
 	}
 
 	/** Số điện thoại trống thì null; có số mà không phải khách có tài khoản thì 404 để nhân viên biết gõ sai. */
@@ -358,8 +462,13 @@ public class OrderService {
 		if (phone == null || phone.isBlank()) {
 			return null;
 		}
-		return users.findByPhone(phone.trim()).filter(u -> "CUSTOMER".equals(u.getKind())).map(u -> u.getId())
-				.orElseThrow(() -> ApiException.notFound("Không có khách nào dùng số " + phone.trim()));
+		String p = phone.trim();
+		return requireCustomer(users.findByPhone(p), "Không có khách nào dùng số " + p);
+	}
+
+	private static Long requireCustomer(java.util.Optional<com.restaurant.manager.entity.User> user, String notFoundMessage) {
+		return user.filter(u -> "CUSTOMER".equals(u.getKind())).map(u -> u.getId())
+				.orElseThrow(() -> ApiException.notFound(notFoundMessage));
 	}
 
 	/**

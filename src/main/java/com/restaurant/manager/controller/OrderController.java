@@ -74,7 +74,8 @@ public class OrderController {
 	@Operation(summary = "Mở bàn: tạo đơn đang mở (phiên bàn)")
 	@PostMapping("/tables/{id}/open")
 	public OrderResponse open(@PathVariable long id, @RequestBody OpenTableRequest req) {
-		return orders.open(id, req.guestCount() == null ? 1 : req.guestCount(), req.reservationId(), req.customerId(), req.customerPhone());
+		return orders.open(id, req.guestCount() == null ? 1 : req.guestCount(), req.reservationId(), req.customerId(), req.customerPhone(),
+				req.customerEmail());
 	}
 
 	@PostMapping("/orders/{id}/move")
@@ -123,10 +124,10 @@ public class OrderController {
 		return orders.kitchen();
 	}
 
-	@Operation(summary = "Gắn khách có tài khoản vào đơn theo số điện thoại")
+	@Operation(summary = "Gắn khách có tài khoản vào đơn theo email hoặc số điện thoại")
 	@PostMapping("/orders/{id}/customer")
 	public OrderResponse attachCustomer(@PathVariable long id, @RequestBody PhoneRequest body) {
-		return orders.attachCustomer(id, body.phone());
+		return orders.attachCustomer(id, body == null ? null : body.phone(), body == null ? null : body.email());
 	}
 
 

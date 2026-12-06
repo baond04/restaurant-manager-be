@@ -47,6 +47,7 @@ import com.restaurant.manager.repository.ServiceRequestRepository;
 import com.restaurant.manager.repository.UserRepository;
 import com.restaurant.manager.repository.VoucherRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /**
  * Thanh toán một lần sau khi ăn. Số tiền luôn tính lại ở máy chủ bằng BillCalculator, không tin số client gửi.
@@ -75,10 +76,12 @@ public class BillingService {
 	private final Lookups lookups;
 	private final SettingsService settings;
 	private final AuditService audit;
+	private final RealtimePublisher realtime;
 
 	public BillingService(BillRepository bills, OrderRepository orders, OrderItemRepository lines, DiningTableRepository tables, AreaRepository areas,
 			VoucherRepository vouchers, UserRepository users, ItemRepository items, ServiceRequestRepository requests, OrderService orderService,
-			JdbcTemplate jdbc, RestaurantProperties restaurant, Lookups lookups, SettingsService settings, AuditService audit) {
+			JdbcTemplate jdbc, RestaurantProperties restaurant, Lookups lookups, SettingsService settings, AuditService audit,
+			RealtimePublisher realtime) {
 		this.bills = bills;
 		this.orders = orders;
 		this.lines = lines;
@@ -94,6 +97,7 @@ public class BillingService {
 		this.lookups = lookups;
 		this.settings = settings;
 		this.audit = audit;
+		this.realtime = realtime;
 	}
 
 	/** Hóa đơn mới nhất trước, phân trang theo con trỏ. Nhân viên thấy mọi hóa đơn; khách có tài khoản thấy của mình; khách tại bàn thấy của bàn mình. */
@@ -150,9 +154,14 @@ public class BillingService {
 		return compute(visibleOrder(orderId), voucherId == null ? null : Repos.find(vouchers, voucherId));
 	}
 
-	/** Thu ngân thu tiền. customerPhone: gắn khách có tài khoản vào đơn ngay lúc thanh toán để lưu lịch sử ăn. */
+	/** Thu ngân thu tiền. customerEmail / customerPhone: gắn khách có tài khoản vào đơn ngay lúc thanh toán để lưu lịch sử ăn. */
 	@Transactional
 	public BillResponse pay(long orderId, Long voucherId, String method, String customerPhone) {
+		return pay(orderId, voucherId, method, customerPhone, null);
+	}
+
+	@Transactional
+	public BillResponse pay(long orderId, Long voucherId, String method, String customerPhone, String customerEmail) {
 		CurrentUser p = CurrentUser.get();
 		p.require("bill:pay");
 		if (voucherId != null && !p.can("bill:discount")) {
@@ -160,8 +169,11 @@ public class BillingService {
 		}
 		ApiException.requireOneOf(method, "Phương thức thanh toán không hợp lệ", "CASH", "BANK_TRANSFER", "CARD");
 		Order o = orderService.openOrder(orderId);
-		if (o.getCustomerId() == null && customerPhone != null && !customerPhone.isBlank()) {
-			o.setCustomerId(orderService.customerIdByPhone(customerPhone));
+		if (o.getCustomerId() == null) {
+			Long cid = orderService.resolveCustomerId(null, customerEmail, customerPhone);
+			if (cid != null) {
+				o.setCustomerId(cid);
+			}
 		}
 		Voucher v = voucherId == null ? null : vouchers.lockById(voucherId).orElseThrow(() -> ApiException.notFound("Không tìm thấy voucher"));
 		return BillResponse.of(settle(o, v, method, p.userId()));
@@ -195,12 +207,19 @@ public class BillingService {
 		}
 		o.setStatus("COMPLETED"); // đơn đóng: token khách tại bàn không gọi thêm món được nữa
 		o.setClosedAt(Instant.now());
+		boolean reservationUpdated = orderService.syncReservation(o.getReservationId(), o.getCustomerId(), true);
 		// Thanh toán xong (thu ngân thu, VNPay hoặc ngân hàng báo) là đóng bàn: bàn trống ngay, phiên của khách tại bàn hết hiệu lực theo đơn
 		if (o.getTableId() != null) {
 			orderService.lockTable(o.getTableId()).setStatus("AVAILABLE");
 		}
 		requests.closeByOrder(o.getId());
-		return bills.save(b);
+		Bill saved = bills.save(b);
+		realtime.publish("/topic/bills", "/topic/orders", "/topic/order/" + o.getId(), "/topic/tables", "/topic/service",
+				"/topic/nav", "/topic/dashboard",
+				reservationUpdated ? "/topic/reservations" : null,
+				reservationUpdated ? "/topic/reservations/availability" : null,
+				o.getCustomerId() != null ? "/topic/customer/" + o.getCustomerId() : null);
+		return saved;
 	}
 
 	/** Hủy hóa đơn: trả lượt voucher, ghi lý do. */
@@ -221,6 +240,9 @@ public class BillingService {
 		b.setVoidReason(reason.trim());
 		b.setVoidedAt(Instant.now());
 		audit.log("VOID", "bill", b.getBillNo(), "Hủy hóa đơn " + b.getBillNo() + " (" + b.getTotal() + "đ): " + reason.trim());
+		Order o = orders.findById(b.getOrderId()).orElse(null);
+		realtime.publish("/topic/bills", "/topic/dashboard", "/topic/order/" + b.getOrderId(),
+				o != null && o.getCustomerId() != null ? "/topic/customer/" + o.getCustomerId() : null);
 		return BillResponse.of(b);
 	}
 

@@ -22,6 +22,7 @@ import com.restaurant.manager.repository.DiningTableRepository;
 import com.restaurant.manager.repository.FloorRepository;
 import com.restaurant.manager.repository.OrderRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /** Tầng, khu vực, bàn. Sơ đồ bàn công khai để khách đặt bàn; mã QR chỉ nhân viên thấy vì lộ mã là gọi món từ xa được. */
 @Service
@@ -33,12 +34,14 @@ public class FloorService {
 	private final AreaRepository areas;
 	private final DiningTableRepository tables;
 	private final OrderRepository orders;
+	private final RealtimePublisher realtime;
 
-	public FloorService(FloorRepository floors, AreaRepository areas, DiningTableRepository tables, OrderRepository orders) {
+	public FloorService(FloorRepository floors, AreaRepository areas, DiningTableRepository tables, OrderRepository orders, RealtimePublisher realtime) {
 		this.floors = floors;
 		this.areas = areas;
 		this.tables = tables;
 		this.orders = orders;
+		this.realtime = realtime;
 	}
 
 	@Transactional(readOnly = true)
@@ -51,7 +54,9 @@ public class FloorService {
 		CurrentUser.get().require(MANAGE);
 		var e = new Floor();
 		req.applyTo(e);
-		return FloorResponse.of(floors.save(e));
+		FloorResponse out = FloorResponse.of(floors.save(e));
+		realtime.publish("/topic/tables");
+		return out;
 	}
 
 	@Transactional
@@ -59,6 +64,7 @@ public class FloorService {
 		CurrentUser.get().require(MANAGE);
 		Floor e = Repos.find(floors, id);
 		req.applyTo(e);
+		realtime.publish("/topic/tables");
 		return FloorResponse.of(e);
 	}
 
@@ -69,6 +75,7 @@ public class FloorService {
 			throw ApiException.conflict("Tầng còn khu vực. Xóa khu vực trước.");
 		}
 		floors.delete(Repos.find(floors, id));
+		realtime.publish("/topic/tables");
 	}
 
 	@Transactional(readOnly = true)
@@ -82,7 +89,9 @@ public class FloorService {
 		Repos.find(floors, req.floorId());
 		var e = new Area();
 		req.applyTo(e);
-		return AreaResponse.of(areas.save(e));
+		AreaResponse out = AreaResponse.of(areas.save(e));
+		realtime.publish("/topic/tables");
+		return out;
 	}
 
 	@Transactional
@@ -90,6 +99,7 @@ public class FloorService {
 		CurrentUser.get().require(MANAGE);
 		Area e = Repos.find(areas, id);
 		req.applyTo(e);
+		realtime.publish("/topic/tables");
 		return AreaResponse.of(e);
 	}
 
@@ -100,6 +110,7 @@ public class FloorService {
 			throw ApiException.conflict("Khu vực còn bàn. Xóa hoặc chuyển bàn trước.");
 		}
 		areas.delete(Repos.find(areas, id));
+		realtime.publish("/topic/tables");
 	}
 
 	@Transactional(readOnly = true)
@@ -115,7 +126,9 @@ public class FloorService {
 		}
 		var e = new DiningTable();
 		req.applyTo(e);
-		return DiningTableResponse.of(tables.save(e));
+		DiningTableResponse out = DiningTableResponse.of(tables.save(e));
+		realtime.publish("/topic/tables");
+		return out;
 	}
 
 	@Transactional
@@ -123,6 +136,7 @@ public class FloorService {
 		CurrentUser.get().require(MANAGE);
 		DiningTable e = Repos.find(tables, id);
 		req.applyTo(e);
+		realtime.publish("/topic/tables");
 		return DiningTableResponse.of(e);
 	}
 
@@ -133,6 +147,7 @@ public class FloorService {
 			throw ApiException.conflict("Bàn đã có đơn. Chỉ ngừng dùng được.");
 		}
 		tables.delete(Repos.find(tables, id));
+		realtime.publish("/topic/tables");
 	}
 
 	/** Thêm nhiều bàn một lần: tiền tố A, từ 1, 6 bàn → A1..A6. */
@@ -155,6 +170,7 @@ public class FloorService {
 			t.setShape(seats <= 2 ? "ROUND" : seats <= 4 ? "SQUARE" : "RECT");
 			tables.save(t);
 		}
+		realtime.publish("/topic/tables");
 		return codes;
 	}
 
@@ -168,6 +184,7 @@ public class FloorService {
 			throw ApiException.conflict("Bàn đang có khách, hãy thanh toán hoặc chuyển bàn trước");
 		}
 		t.setStatus(status);
+		realtime.publish("/topic/tables", "/topic/dashboard");
 	}
 
 

@@ -38,6 +38,7 @@ import com.restaurant.manager.repository.ShiftRepository;
 import com.restaurant.manager.repository.UserRepository;
 import com.restaurant.manager.repository.WorkScheduleRequestRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /**
  * Ca làm, lịch làm, chấm công và yêu cầu đăng ký/xin nghỉ.
@@ -61,9 +62,10 @@ public class ScheduleService {
 	private final AreaRepository areas;
 	private final Lookups lookups;
 	private final AuditService audit;
+	private final RealtimePublisher realtime;
 
 	public ScheduleService(ShiftRepository shifts, ScheduleRepository schedules, WorkScheduleRequestRepository requests,
-			UserRepository users, RoleRepository roles, AreaRepository areas, Lookups lookups, AuditService audit) {
+			UserRepository users, RoleRepository roles, AreaRepository areas, Lookups lookups, AuditService audit, RealtimePublisher realtime) {
 		this.shifts = shifts;
 		this.schedules = schedules;
 		this.requests = requests;
@@ -72,6 +74,7 @@ public class ScheduleService {
 		this.areas = areas;
 		this.lookups = lookups;
 		this.audit = audit;
+		this.realtime = realtime;
 	}
 
 	@Transactional(readOnly = true)
@@ -86,7 +89,9 @@ public class ScheduleService {
 		var e = new Shift();
 		req.applyTo(e);
 		checkShift(e);
-		return ShiftResponse.of(shifts.save(e));
+		ShiftResponse out = ShiftResponse.of(shifts.save(e));
+		realtime.publish("/topic/schedules");
+		return out;
 	}
 
 	@Transactional
@@ -95,6 +100,7 @@ public class ScheduleService {
 		Shift e = Repos.find(shifts, id);
 		req.applyTo(e);
 		checkShift(e);
+		realtime.publish("/topic/schedules");
 		return ShiftResponse.of(e);
 	}
 
@@ -105,6 +111,7 @@ public class ScheduleService {
 			throw ApiException.conflict("Ca đang có lịch làm.");
 		}
 		shifts.delete(Repos.find(shifts, id));
+		realtime.publish("/topic/schedules");
 	}
 
 	/**
@@ -131,7 +138,9 @@ public class ScheduleService {
 		var e = new Schedule();
 		req.applyTo(e);
 		validateAssignment(e);
-		return ScheduleResponse.of(schedules.save(e));
+		ScheduleResponse out = ScheduleResponse.of(schedules.save(e));
+		realtime.publish("/topic/schedules");
+		return out;
 	}
 
 	@Transactional
@@ -142,6 +151,7 @@ public class ScheduleService {
 		req.applyTo(e);
 		validateAssignment(e);
 		syncCheckIn(e, oldStatus);
+		realtime.publish("/topic/schedules");
 		return ScheduleResponse.of(e);
 	}
 
@@ -149,6 +159,7 @@ public class ScheduleService {
 	public void deleteSchedule(long id) {
 		CurrentUser.get().require("schedule:manage");
 		schedules.delete(Repos.find(schedules, id));
+		realtime.publish("/topic/schedules");
 	}
 
 	/** Sao chép toàn bộ lịch từ tuần trước (targetWeekStart - 7 ngày) sang tuần đích; bỏ qua nhân viên đã nghỉ và ca bị trùng/chồng giờ. */
@@ -192,6 +203,9 @@ public class ScheduleService {
 			targetExisting.add(schedules.save(next));
 			created++;
 		}
+		if (created > 0) {
+			realtime.publish("/topic/schedules");
+		}
 		return new CopyWeekResult(created, skipped);
 	}
 
@@ -225,6 +239,7 @@ public class ScheduleService {
 		}
 		s.setStatus("PRESENT");
 		s.setCheckInAt(Instant.now());
+		realtime.publish("/topic/schedules");
 		return ScheduleResponse.of(s);
 	}
 
@@ -237,6 +252,7 @@ public class ScheduleService {
 		String old = s.getStatus();
 		s.setStatus(status);
 		syncCheckIn(s, old);
+		realtime.publish("/topic/schedules");
 		return ScheduleResponse.of(s);
 	}
 
@@ -376,7 +392,9 @@ public class ScheduleService {
 			e.setWorkDate(req.date());
 			e.setShiftId(sh.getId());
 		}
-		return toRequestResponses(List.of(requests.save(e))).get(0);
+		ScheduleRequestResponse out = toRequestResponses(List.of(requests.save(e))).get(0);
+		realtime.publish("/topic/schedules");
+		return out;
 	}
 
 	@Transactional
@@ -391,6 +409,7 @@ public class ScheduleService {
 		}
 		r.setStatus("CANCELLED");
 		r.setReviewedAt(Instant.now());
+		realtime.publish("/topic/schedules");
 		return toRequestResponses(List.of(r)).get(0);
 	}
 
@@ -429,6 +448,7 @@ public class ScheduleService {
 		r.setStatus("APPROVED");
 		r.setReviewedBy(p.userId());
 		r.setReviewedAt(Instant.now());
+		realtime.publish("/topic/schedules");
 		return toRequestResponses(List.of(r)).get(0);
 	}
 
@@ -444,6 +464,7 @@ public class ScheduleService {
 		r.setRejectReason(trim(reason, 255));
 		r.setReviewedBy(p.userId());
 		r.setReviewedAt(Instant.now());
+		realtime.publish("/topic/schedules");
 		return toRequestResponses(List.of(r)).get(0);
 	}
 

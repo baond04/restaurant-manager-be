@@ -58,7 +58,7 @@ public class BillingController {
 	@Operation(summary = "Thu tiền: tính lại hóa đơn ở máy chủ, đóng đơn")
 	@PostMapping("/orders/{id}/pay")
 	public BillResponse pay(@PathVariable long id, @RequestBody PayRequest req) {
-		return billing.pay(id, req.voucherId(), req.method(), req.customerPhone());
+		return billing.pay(id, req.voucherId(), req.method(), req.customerPhone(), req.customerEmail());
 	}
 
 	@Operation(summary = "Hủy hóa đơn đã thanh toán (chỉ quản lý): trả lượt voucher, ghi lý do")

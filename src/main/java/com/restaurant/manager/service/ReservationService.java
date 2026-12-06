@@ -27,6 +27,7 @@ import com.restaurant.manager.repository.OrderRepository;
 import com.restaurant.manager.repository.ReservationRepository;
 import com.restaurant.manager.repository.UserRepository;
 import com.restaurant.manager.security.CurrentUser;
+import com.restaurant.manager.websocket.RealtimePublisher;
 
 /**
  * Đặt bàn tự xác nhận (không có người duyệt), nên máy chủ tự kiểm tra: khóa bàn theo thứ tự id rồi kiểm trùng ±75 phút (1 tiếng ăn + 15 phút dọn),
@@ -48,10 +49,12 @@ public class ReservationService {
 	private final JdbcTemplate jdbc;
 
 	private final AuditService audit;
+	private final RealtimePublisher realtime;
 
 	public ReservationService(ReservationRepository reservations, AreaRepository areas, OrderRepository orders, UserRepository users,
-			OrderService orderService, JdbcTemplate jdbc, AuditService audit) {
+			OrderService orderService, JdbcTemplate jdbc, AuditService audit, RealtimePublisher realtime) {
 		this.audit = audit;
+		this.realtime = realtime;
 		this.jdbc = jdbc;
 		this.reservations = reservations;
 		this.areas = areas;
@@ -100,7 +103,9 @@ public class ReservationService {
 		r.setAreaId(areaId);
 		r.setNote(req.note());
 		r.setTableIds(new ArrayList<>(ids));
-		return ReservationResponse.of(reservations.save(r));
+		ReservationResponse out = ReservationResponse.of(reservations.save(r));
+		publishReservation(r, false);
+		return out;
 	}
 
 	/**
@@ -134,6 +139,7 @@ public class ReservationService {
 		r.setGuestCount(req.guestCount());
 		r.setNote(req.note());
 		r.setTableIds(new ArrayList<>(ids));
+		publishReservation(r, false);
 		return ReservationResponse.of(r);
 	}
 
@@ -182,6 +188,7 @@ public class ReservationService {
 			audit.log("CANCELLED".equals(status) ? "CANCEL" : "NO_SHOW", "reservation", r.getId(), r.getGuestName() + " " + r.getGuestPhone() + ", " + r.getTime());
 		}
 		r.setStatus(status);
+		publishReservation(r, "SEATED".equals(status));
 		return ReservationResponse.of(r);
 	}
 
@@ -189,8 +196,20 @@ public class ReservationService {
 	@org.springframework.scheduling.annotation.Scheduled(fixedDelay = 300_000, initialDelay = 60_000)
 	@Transactional
 	public void markNoShows() {
-		reservations.findByStatusInAndTimeBetween(List.of("CONFIRMED"), Instant.EPOCH, Instant.now().minus(Duration.ofMinutes(15))) // mọi lượt quá giờ, kể cả khi máy chủ tắt nhiều ngày
-				.forEach(r -> r.setStatus("NO_SHOW"));
+		List<Reservation> expired = reservations.findByStatusInAndTimeBetween(List.of("CONFIRMED"), Instant.EPOCH, Instant.now().minus(Duration.ofMinutes(15))); // mọi lượt quá giờ, kể cả khi máy chủ tắt nhiều ngày
+		if (!expired.isEmpty()) {
+			expired.forEach(r -> {
+				r.setStatus("NO_SHOW");
+				publishReservation(r, false);
+			});
+		}
+	}
+
+	private void publishReservation(Reservation r, boolean seated) {
+		realtime.publish("/topic/reservations", "/topic/reservations/availability", "/topic/nav", "/topic/dashboard",
+				seated ? "/topic/tables" : null,
+				seated ? "/topic/orders" : null,
+				r.getCustomerId() != null ? "/topic/customer/" + r.getCustomerId() : null);
 	}
 
 	/** Bàn nào đã có lượt đặt quanh khoảng giờ; không kèm thông tin khách nên trang đặt bàn công khai dùng được. */
