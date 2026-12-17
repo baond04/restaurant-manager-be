@@ -34,9 +34,11 @@ public class VnpayController {
 
 	@Operation(summary = "Tạo link sang trang thanh toán VNPay cho đơn đang mở (khách tại bàn hoặc thu ngân)")
 	@PostMapping("/orders/{id}/vnpay")
-	public VnpayService.PayLink create(@PathVariable long id, HttpServletRequest http) {
+	public VnpayService.PayLink create(@PathVariable long id,
+			@org.springframework.web.bind.annotation.RequestParam(defaultValue = "table") String source,
+			HttpServletRequest http) {
 		String fwd = http.getHeader("X-Forwarded-For");
-		return vnpay.createLink(id, fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr());
+		return vnpay.createLink(id, fwd != null && !fwd.isBlank() ? fwd.split(",")[0].trim() : http.getRemoteAddr(), source);
 	}
 
 	@Operation(summary = "Trang quay về từ VNPay gửi nguyên tham số vnp_* lên để kiểm chữ ký và đóng đơn")

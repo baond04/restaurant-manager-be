@@ -55,11 +55,17 @@ public class VnpayService {
 
 	/** Link sang trang thanh toán VNPay cho đơn đang mở; hết hạn sau 15 phút. Mỗi lần bấm là một mã giao dịch mới. */
 	public PayLink createLink(long orderId, String clientIp) {
+		return createLink(orderId, clientIp, "table");
+	}
+
+	/** Link sang trang thanh toán VNPay; {@code source="staff"} quay về trang nhân viên thay vì trang bàn khách. */
+	public PayLink createLink(long orderId, String clientIp, String source) {
 		if (!vnpay.enabled()) {
 			throw ApiException.badRequest("Chưa cấu hình VNPay (VNPAY_TMN_CODE, VNPAY_HASH_SECRET)");
 		}
 		long amount = billing.amountDue(orderId); // kiểm quyền xem đơn và đơn còn mở
 		ZonedDateTime now = ZonedDateTime.now(VN);
+		String returnPath = "staff".equalsIgnoreCase(source) ? "/staff/vnpay" : "/ban/vnpay";
 		Map<String, String> p = new TreeMap<>();
 		p.put("vnp_Version", "2.1.0");
 		p.put("vnp_Command", "pay");
@@ -70,7 +76,7 @@ public class VnpayService {
 		p.put("vnp_OrderInfo", "Thanh toan don DH" + orderId);
 		p.put("vnp_OrderType", "other");
 		p.put("vnp_Locale", "vn");
-		p.put("vnp_ReturnUrl", restaurant.publicUrl() + "/ban/vnpay");
+		p.put("vnp_ReturnUrl", restaurant.publicUrl() + returnPath);
 		p.put("vnp_IpAddr", clientIp == null || clientIp.isBlank() ? "127.0.0.1" : clientIp);
 		p.put("vnp_CreateDate", now.format(TIME));
 		p.put("vnp_ExpireDate", now.plusMinutes(15).format(TIME));
