@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -89,10 +88,11 @@ public class ChatService {
 			throw ApiException.badRequest("Câu hỏi từ 1 đến 500 ký tự");
 		}
 		CurrentUser p = CurrentUser.get();
+		if (p.isStaff()) throw ApiException.forbidden();
 		rateLimit(p);
 		Long owner = p.isCustomer() ? p.userId() : null;
-		ChatSession s = sessionId == null ? null : sessions.findById(sessionId).filter(x -> Objects.equals(x.getCustomerId(), owner)).orElse(null);
-		if (s == null) { // phiên lạ hoặc của người khác: mở phiên mới
+		ChatSession s = sessionId == null ? null : ownedSession(sessionId, p);
+		if (s == null) { // Không gửi mã phiên: bắt đầu hội thoại độc lập
 			s = new ChatSession();
 			s.setId(UUID.randomUUID().toString());
 			s.setCustomerId(owner);
@@ -106,7 +106,7 @@ public class ChatService {
 			out = ai.chat(req);
 		} catch (Exception e) {
 			log.warn("AI service lỗi, dùng gợi ý dự phòng: {}", e.getMessage());
-			out = fallback(req);
+			out = fallback();
 		}
 		save(s, "USER", message, List.of(), null, null);
 		@SuppressWarnings("unchecked")
@@ -124,12 +124,40 @@ public class ChatService {
 
 	@Transactional
 	public void feedback(String sessionId, int value, boolean addedToCart) {
-		sessions.findById(sessionId).ifPresent(s -> {
-			s.setFeedback(Integer.signum(value));
-			if (addedToCart) {
-				s.setAddedToCart(true);
-			}
-		});
+		ChatSession s = ownedSession(sessionId, CurrentUser.get());
+		s.setFeedback(Integer.signum(value));
+		if (addedToCart) {
+			s.setAddedToCart(true);
+		}
+	}
+
+	/** Khách có tài khoản chỉ truy cập phiên của mình. Phiên vãng lai dùng mã UUID và phạm vi đơn bàn nếu có. */
+	private ChatSession ownedSession(String sessionId, CurrentUser p) {
+		return sessions.findById(sessionId).filter(s -> p.isCustomer()
+				? Objects.equals(s.getCustomerId(), p.userId())
+				: !p.isStaff() && s.getCustomerId() == null && Objects.equals(s.getOrderId(), p.orderId()))
+				.orElseThrow(() -> ApiException.notFound("Không tìm thấy cuộc trò chuyện"));
+	}
+
+	/** Lịch sử riêng của khách đăng nhập, phân trang bằng cơ chế dùng chung. */
+	@Transactional(readOnly = true)
+	public com.restaurant.manager.dto.response.CursorPage<ChatSessionResponse> mySessions(String cursor, Integer limit) {
+		CurrentUser p = CurrentUser.get();
+		if (!p.isCustomer()) throw ApiException.forbidden();
+		var page = new com.restaurant.manager.repository.KeysetQuery("chat_sessions c", "coalesce(c.updated_at, c.created_at)", "c.id", true).textId()
+				.and("c.customer_id = ?", p.userId()).fetch(jdbc, cursor, limit);
+		var rows = page.inOrder(sessions.findAllById(page.textIds()), ChatSession::getId);
+		return new com.restaurant.manager.dto.response.CursorPage<>(rows.stream().map(ChatSessionResponse::of).toList(), page.nextCursor());
+	}
+
+	/** Tải lại nội dung một phiên của khách đăng nhập. Không dùng quyền quản trị ai:view. */
+	@Transactional(readOnly = true)
+	public List<com.restaurant.manager.dto.response.ChatMessageResponse> myMessages(String sessionId) {
+		CurrentUser p = CurrentUser.get();
+		if (!p.isCustomer()) throw ApiException.forbidden();
+		ownedSession(sessionId, p);
+		return messages.findBySessionIdOrderByCreatedAtAscIdAsc(sessionId).stream()
+				.map(com.restaurant.manager.dto.response.ChatMessageResponse::of).toList();
 	}
 
 	/** Hội thoại mới nhất trước, lọc ở máy chủ, phân trang theo con trỏ (bảng tăng theo mỗi lượt khách hỏi). */
@@ -238,15 +266,9 @@ public class ChatService {
 		return req;
 	}
 
-	@SuppressWarnings("unchecked")
-	private static Map<String, Object> fallback(Map<String, Object> req) {
-		var allergy = (List<String>) req.get("allergyTags");
-		var picks = ((List<Map<String, Object>>) req.get("menu")).stream()
-				.filter(i -> Boolean.TRUE.equals(i.get("isAvailable")) && ((List<String>) i.get("tags")).stream().noneMatch(allergy::contains)).limit(3).toList();
-		Function<Map<String, Object>, String> name = i -> (String) i.get("name");
-		return Map.of("reply", picks.isEmpty() ? "Trợ lý đang bận, bạn hỏi nhân viên giúp mình nhé."
-				: "Trợ lý đang bận, mình gợi ý tạm vài món: " + picks.stream().map(name).collect(Collectors.joining(", ")) + ".",
-				"itemIds", picks.stream().map(i -> i.get("id")).toList(), "intent", "KHAC", "llm", "fallback (AI service không phản hồi)");
+	private static Map<String, Object> fallback() {
+		return Map.of("reply", "Trợ lý đang bận, bạn thử lại sau hoặc hỏi nhân viên giúp mình nhé.",
+				"itemIds", List.of(), "intent", "KHAC", "llm", "fallback (AI service không phản hồi)");
 	}
 
 	private void save(ChatSession s, String role, String content, List<Number> itemIds, String intent, Integer latency) {

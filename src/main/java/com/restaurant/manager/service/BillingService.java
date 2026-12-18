@@ -11,24 +11,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.regex.Pattern;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.util.UriUtils;
 
-import com.restaurant.manager.config.RestaurantProperties;
 import com.restaurant.manager.dto.request.BillQuery;
-import com.restaurant.manager.dto.request.TransferRequest;
 import com.restaurant.manager.dto.response.BillResponse;
 import com.restaurant.manager.dto.response.BillRowResponse;
 import com.restaurant.manager.dto.response.BillStatsResponse;
 import com.restaurant.manager.dto.response.CursorPage;
 import com.restaurant.manager.dto.response.InvoiceResponse;
-import com.restaurant.manager.dto.response.PaymentQrResponse;
-import com.restaurant.manager.dto.response.TransferResultResponse;
 import com.restaurant.manager.entity.Area;
 import com.restaurant.manager.entity.Bill;
 import com.restaurant.manager.entity.Item;
@@ -58,7 +51,6 @@ import com.restaurant.manager.websocket.RealtimePublisher;
 public class BillingService {
 
 	private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
-	private static final Pattern TRANSFER_CODE = Pattern.compile("DH(\\d+)", Pattern.CASE_INSENSITIVE);
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final BillRepository bills;
@@ -72,7 +64,6 @@ public class BillingService {
 	private final ServiceRequestRepository requests;
 	private final OrderService orderService;
 	private final JdbcTemplate jdbc;
-	private final RestaurantProperties restaurant;
 	private final Lookups lookups;
 	private final SettingsService settings;
 	private final AuditService audit;
@@ -80,7 +71,7 @@ public class BillingService {
 
 	public BillingService(BillRepository bills, OrderRepository orders, OrderItemRepository lines, DiningTableRepository tables, AreaRepository areas,
 			VoucherRepository vouchers, UserRepository users, ItemRepository items, ServiceRequestRepository requests, OrderService orderService,
-			JdbcTemplate jdbc, RestaurantProperties restaurant, Lookups lookups, SettingsService settings, AuditService audit,
+			JdbcTemplate jdbc, Lookups lookups, SettingsService settings, AuditService audit,
 			RealtimePublisher realtime) {
 		this.bills = bills;
 		this.orders = orders;
@@ -93,7 +84,6 @@ public class BillingService {
 		this.requests = requests;
 		this.orderService = orderService;
 		this.jdbc = jdbc;
-		this.restaurant = restaurant;
 		this.lookups = lookups;
 		this.settings = settings;
 		this.audit = audit;
@@ -167,7 +157,7 @@ public class BillingService {
 		if (voucherId != null && !p.can("bill:discount")) {
 			throw ApiException.forbidden();
 		}
-		ApiException.requireOneOf(method, "Phương thức thanh toán không hợp lệ", "CASH", "BANK_TRANSFER", "CARD");
+		ApiException.requireOneOf(method, "Phương thức thanh toán không hợp lệ", "CASH");
 		Order o = orderService.openOrder(orderId);
 		if (o.getCustomerId() == null) {
 			Long cid = orderService.resolveCustomerId(null, customerEmail, customerPhone);
@@ -246,49 +236,6 @@ public class BillingService {
 		return BillResponse.of(b);
 	}
 
-	// ---------- Chuyển khoản VietQR ----------
-
-	/** Mã VietQR theo số tiền tạm tính và nội dung DH{mã đơn}; khách tại bàn và thu ngân đều xem được. */
-	@Transactional(readOnly = true)
-	public PaymentQrResponse paymentQr(long orderId) {
-		Order o = visibleOrder(orderId);
-		if (!"OPEN".equals(o.getStatus())) {
-			throw ApiException.conflict("Đơn đã thanh toán");
-		}
-		long amount = compute(o, null).total();
-		String content = "DH" + orderId;
-		var info = settings.info();
-		String url = "https://img.vietqr.io/image/" + info.bankId() + "-" + info.bankAccount() + "-compact2.png?amount=" + amount
-				+ "&addInfo=" + content + "&accountName=" + UriUtils.encodeQueryParam(info.accountName(), "UTF-8");
-		return new PaymentQrResponse(orderId, amount, content, info.bankId(), info.bankAccount(), info.accountName(), url,
-				restaurant.simulatePayment());
-	}
-
-	/**
-	 * Ngân hàng báo có tiền vào. Gọi lại nhiều lần chỉ ghi nhận một lần (provider_tx_id unique). Tiền đủ thì đóng đơn bằng chuyển khoản;
-	 * thiếu hoặc không tìm thấy đơn thì chỉ ghi lại để thu ngân đối soát. Luôn trả 200 để bên gửi không gửi lại mãi.
-	 */
-	@Transactional
-	public TransferResultResponse onTransfer(String apiKey, TransferRequest t) {
-		if (restaurant.webhookKey() == null || restaurant.webhookKey().isBlank() || !("Apikey " + restaurant.webhookKey()).equals(apiKey)) {
-			throw new ApiException(HttpStatus.UNAUTHORIZED, "Sai khóa webhook");
-		}
-		return record(t);
-	}
-
-	/** Demo: thu ngân (hoặc khách khi bật app.restaurant.simulate-payment) giả lập ngân hàng báo đã nhận đủ tiền. */
-	@Transactional
-	public TransferResultResponse simulateTransfer(long orderId) {
-		CurrentUser p = CurrentUser.get();
-		Order o = Repos.find(orders, orderId);
-		boolean allowed = p.can("bill:pay") || restaurant.simulatePayment() && OrderService.visible(p, o);
-		if (!allowed) {
-			throw ApiException.forbidden();
-		}
-		long amount = compute(o, null).total();
-		return record(new TransferRequest("SIM-" + orderId + "-" + System.currentTimeMillis(), "in", amount, "DH" + orderId + " chuyen tien an uong"));
-	}
-
 	/** Số tiền khách phải trả cho đơn đang mở (gồm phụ thu nếu có; không voucher). Khách tại bàn chỉ hỏi được đơn của mình. */
 	@Transactional(readOnly = true)
 	public long amountDue(long orderId) {
@@ -332,37 +279,6 @@ public class BillingService {
 	public String lookupToken(long orderId) {
 		return jdbc.query("select lookup_token from bills where order_id = ? and status = 'PAID' order by id desc limit 1", (rs, i) -> rs.getString(1), orderId)
 				.stream().findFirst().orElse(null);
-	}
-
-	private TransferResultResponse record(TransferRequest t) {
-		if (t.id() == null || t.transferAmount() == null || !"in".equalsIgnoreCase(t.transferType())) {
-			return TransferResultResponse.of("IGNORED");
-		}
-		int fresh = jdbc.update("insert into payment_events (provider_tx_id, amount, content, result) values (?, ?, ?, 'NO_ORDER') on conflict do nothing",
-				t.id(), t.transferAmount(), t.content());
-		if (fresh == 0) {
-			return TransferResultResponse.of("DUPLICATE");
-		}
-		var m = TRANSFER_CODE.matcher(t.content() == null ? "" : t.content());
-		String result = "NO_ORDER";
-		Long orderId = null;
-		Long billId = null;
-		if (m.find()) {
-			Order o = orders.lockById(Long.valueOf(m.group(1))).orElse(null);
-			if (o != null) {
-				orderId = o.getId();
-				if (!"OPEN".equals(o.getStatus())) {
-					result = "ALREADY_CLOSED";
-				} else if (t.transferAmount() < compute(o, null).total()) {
-					result = "NOT_ENOUGH";
-				} else {
-					billId = settle(o, null, "BANK_TRANSFER", null).getId();
-					result = "PAID";
-				}
-			}
-		}
-		jdbc.update("update payment_events set order_id = ?, bill_id = ?, result = ? where provider_tx_id = ?", orderId, billId, result, t.id());
-		return TransferResultResponse.of(result);
 	}
 
 	// ---------- Hóa đơn ----------

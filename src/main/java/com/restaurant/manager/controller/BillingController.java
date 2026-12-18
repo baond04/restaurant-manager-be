@@ -4,7 +4,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,14 +11,11 @@ import org.springframework.web.bind.annotation.RestController;
 import com.restaurant.manager.dto.request.BillQuery;
 import com.restaurant.manager.dto.request.PayRequest;
 import com.restaurant.manager.dto.request.ReasonRequest;
-import com.restaurant.manager.dto.request.TransferRequest;
 import com.restaurant.manager.dto.response.BillResponse;
 import com.restaurant.manager.dto.response.BillRowResponse;
 import com.restaurant.manager.dto.response.BillStatsResponse;
 import com.restaurant.manager.dto.response.CursorPage;
 import com.restaurant.manager.dto.response.InvoiceResponse;
-import com.restaurant.manager.dto.response.PaymentQrResponse;
-import com.restaurant.manager.dto.response.TransferResultResponse;
 import com.restaurant.manager.service.BillCalculator;
 import com.restaurant.manager.service.BillingService;
 
@@ -77,24 +73,6 @@ public class BillingController {
 	@GetMapping("/invoices/{token}")
 	public InvoiceResponse invoiceByToken(@PathVariable String token) {
 		return billing.invoiceByToken(token);
-	}
-
-	@Operation(summary = "Mã VietQR theo số tiền tạm tính, nội dung DH{mã đơn}")
-	@GetMapping("/orders/{id}/payment-qr")
-	public PaymentQrResponse paymentQr(@PathVariable long id) {
-		return billing.paymentQr(id);
-	}
-
-	@Operation(summary = "Webhook ngân hàng (định dạng SePay): tiền vào đủ thì tự đóng đơn và sinh hóa đơn")
-	@PostMapping("/payments/webhook")
-	public TransferResultResponse webhook(@RequestHeader(name = "Authorization", required = false) String auth, @RequestBody TransferRequest t) {
-		return billing.onTransfer(auth, t);
-	}
-
-	@Operation(summary = "Demo: giả lập ngân hàng báo đã nhận đủ tiền chuyển khoản cho đơn")
-	@PostMapping("/orders/{id}/simulate-transfer")
-	public TransferResultResponse simulate(@PathVariable long id) {
-		return billing.simulateTransfer(id);
 	}
 
 }

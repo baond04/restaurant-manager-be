@@ -33,7 +33,8 @@ public class ServiceRequestService {
 		if (!staff && !p.isGuest()) {
 			throw ApiException.forbidden();
 		}
-		return requests.findAll().stream().filter(s -> staff || p.orderId().equals(s.getOrderId())).map(ServiceRequestResponse::of).toList();
+		return requests.findAll().stream().filter(s -> !"REQUEST_BILL".equals(s.getType()) && !"TRANSFERRED".equals(s.getType()))
+				.filter(s -> staff || p.orderId().equals(s.getOrderId())).map(ServiceRequestResponse::of).toList();
 	}
 
 	/** Khách đã vào bàn (token phiên bàn); mỗi đơn chỉ một yêu cầu cùng loại đang mở (yêu cầu cũ của khách trước ở bàn này không chặn khách mới). */
@@ -43,7 +44,7 @@ public class ServiceRequestService {
 		if (!p.isGuest()) {
 			throw ApiException.forbidden();
 		}
-		ApiException.requireOneOf(type, "Loại yêu cầu không hợp lệ", "CALL_STAFF", "REQUEST_BILL", "EXTRA_WATER", "EXTRA_UTENSIL", "OTHER", "TRANSFERRED");
+		ApiException.requireOneOf(type, "Loại yêu cầu không hợp lệ", "CALL_STAFF", "EXTRA_WATER", "EXTRA_UTENSIL", "OTHER");
 		if (requests.existsByOrderIdAndTypeAndStatusNot(p.orderId(), type, "DONE")) {
 			throw ApiException.conflict("Yêu cầu này đã gửi, nhân viên sẽ đến ngay");
 		}

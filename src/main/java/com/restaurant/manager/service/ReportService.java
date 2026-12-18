@@ -143,7 +143,7 @@ public class ReportService {
 		Long kitchen = p.canAny(Set.of("kitchen:operate", "order:view", "order:create")) ? num(activeLines + "in ('PENDING', 'COOKING')", none) : null;
 		Long pending = p.can("reservation:view") ? num("select count(*) from reservations where status = 'PENDING'", none) : null;
 		Long bills = p.canAny(Set.of("bill:view", "bill:pay"))
-				? num("select count(*) from service_requests s join orders o on o.id = s.order_id where o.status = 'OPEN' and s.status <> 'DONE' and s.type in ('TRANSFERRED', 'REQUEST_BILL')", none)
+				? 0L
 				: null;
 		return new NavCountsResponse(ready, kitchen, pending, bills);
 	}

@@ -13,14 +13,13 @@ import com.restaurant.manager.security.CurrentUser;
 
 /**
  * Cài đặt nhà hàng sửa trên giao diện (bảng settings). Khóa chưa lưu thì lấy giá trị mặc định trong application.yml.
- * Hóa đơn, mã VietQR, email đọc từ đây; trang khách đọc phần công khai (tên, địa chỉ, giờ mở cửa, quy định).
+ * Hóa đơn, email đọc từ đây; trang khách đọc phần công khai (tên, địa chỉ, giờ mở cửa, quy định).
  */
 @Service
 public class SettingsService {
 
 	/** Thông tin nhà hàng đang dùng. policies: quy định (đặt bàn, trẻ em, thú cưng, gửi xe...), mỗi dòng một ý. */
-	public record Info(String name, String address, String phone, String taxCode, String openHours, String bankId, String bankAccount,
-			String accountName, String policies) {
+	public record Info(String name, String address, String phone, String taxCode, String openHours, String policies) {
 	}
 
 	/** Phần khách xem được, không có tài khoản ngân hàng hay mã số thuế. */
@@ -35,9 +34,6 @@ public class SettingsService {
 		RULES.put("phone", new String[] { "[0-9 .+]{8,20}", "Số điện thoại 8–20 chữ số" });
 		RULES.put("taxCode", new String[] { "\\d{10}(-\\d{3})?", "Mã số thuế 10 số (hoặc 10 số-3 số cho chi nhánh)" });
 		RULES.put("openHours", new String[] { "(?s).{2,100}", "Giờ mở cửa 2–100 ký tự, ví dụ 10:00–22:00 hằng ngày" });
-		RULES.put("bankId", new String[] { "[A-Za-z0-9]{2,12}", "Mã ngân hàng theo VietQR, ví dụ MB, VCB, 970422" });
-		RULES.put("bankAccount", new String[] { "\\d{6,20}", "Số tài khoản 6–20 chữ số" });
-		RULES.put("accountName", new String[] { "[A-Z0-9 ]{2,50}", "Tên chủ tài khoản viết hoa không dấu, tối đa 50 ký tự" });
 		RULES.put("policies", new String[] { "(?s).{0,3000}", "Quy định tối đa 3000 ký tự" });
 	}
 
@@ -58,8 +54,7 @@ public class SettingsService {
 			db.put(rs.getString(1), rs.getString(2));
 		});
 		return new Info(db.getOrDefault("name", defaults.name()), db.getOrDefault("address", defaults.address()), db.getOrDefault("phone", defaults.phone()),
-				db.getOrDefault("taxCode", defaults.taxCode()), db.getOrDefault("openHours", "10:00–22:00 hằng ngày"), db.getOrDefault("bankId", defaults.bankId()),
-				db.getOrDefault("bankAccount", defaults.bankAccount()), db.getOrDefault("accountName", defaults.accountName()), db.getOrDefault("policies", ""));
+				db.getOrDefault("taxCode", defaults.taxCode()), db.getOrDefault("openHours", "10:00–22:00 hằng ngày"), db.getOrDefault("policies", ""));
 	}
 
 	@Transactional(readOnly = true)

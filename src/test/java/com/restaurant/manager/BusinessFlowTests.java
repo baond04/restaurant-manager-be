@@ -32,6 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 class BusinessFlowTests {
+	@Autowired
+	private com.restaurant.manager.service.BillingService billing;
 
 	private static final String STAFF = "linh.do3@nhahang.vn";
 	private static final String MANAGER = "quan.le1@nhahang.vn";
@@ -277,7 +279,7 @@ class BusinessFlowTests {
 		call(post("/api/v1/orders/" + order + "/cancel"), staff, null, 200);
 	}
 
-	/** Khách đăng nhập vào bàn: đơn gắn tài khoản; chuyển khoản báo về (giả lập) thì tự đóng đơn; đánh giá mỗi món một lần. */
+	/** Khách đăng nhập vào bàn: đơn gắn tài khoản; VNPay báo về thì tự đóng đơn; đánh giá mỗi món một lần. */
 	@Test
 	void loggedInGuestOrderAppearsInHistoryAndReviewsOncePerOrder() throws Exception {
 		String staff = login(STAFF, "STAFF");
@@ -293,15 +295,14 @@ class BusinessFlowTests {
 		assertThat(jdbc.queryForObject("select customer_id from orders where id = ?", Long.class, order)).isEqualTo(me);
 		call(post("/api/v1/orders/items"), guest, java.util.Map.of("lines", java.util.List.of(java.util.Map.of("itemId", 7, "qty", 1))), 200);
 
-		call(post("/api/v1/orders/" + order + "/simulate-transfer"), guest, null, 403); // mặc định khách không tự giả lập
-		call(post("/api/v1/orders/" + order + "/simulate-transfer"), staff, null, 200);
+		assertThat(billing.settleGateway("VNPay-test-" + order, order, call(get("/api/v1/orders/" + order + "/bill-preview"), guest, null, 200).get("total").asLong(), "VNPAY", "test")).isEqualTo("PAID");
 		assertThat(jdbc.queryForObject("select status from orders where id = ?", String.class, order)).isEqualTo("COMPLETED");
 		assertThat(call(get("/api/v1/orders"), c, null, 200).toString()).contains("\"id\":" + order);
 		JsonNode last = call(get("/api/v1/me/orders?limit=1"), c, null, 200).get("items").get(0); // lịch sử ăn: đơn mới nhất kèm hóa đơn và món
 		assertThat(last.get("order").get("id").asLong()).isEqualTo(order);
 		assertThat(last.get("bill").get("billNo").asString()).startsWith("HD-");
 		assertThat(last.get("lines").size()).isEqualTo(1);
-		// Chuyển khoản khi món còn chờ bếp: bếp vẫn thấy món; thanh toán xong là bàn trống (đóng bàn tự động)
+		// VNPay khi món còn chờ bếp: bếp vẫn thấy món; thanh toán xong là bàn trống (đóng bàn tự động)
 		String chef = login("hung.vu10@nhahang.vn", "STAFF"); // đầu bếp
 		assertThat(call(get("/api/v1/kitchen/lines"), chef, null, 200).toString()).contains("\"orderId\":" + order);
 		assertThat(jdbc.queryForObject("select status from dining_tables where id = ?", String.class, t)).isEqualTo("AVAILABLE");

@@ -47,6 +47,20 @@ public class ChatController {
 		chat.feedback(sessionId, req.value() == null ? 0 : req.value(), Boolean.TRUE.equals(req.addedToCart()));
 	}
 
+	@Operation(summary = "Danh sách hội thoại của khách đang đăng nhập")
+	@GetMapping("/me/chat-sessions")
+	public com.restaurant.manager.dto.response.CursorPage<ChatSessionResponse> mySessions(
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) Integer limit) {
+		return chat.mySessions(cursor, limit);
+	}
+
+	@Operation(summary = "Đọc lại tin nhắn trong hội thoại của khách")
+	@GetMapping("/me/chat-sessions/{id}/messages")
+	public List<com.restaurant.manager.dto.response.ChatMessageResponse> myMessages(@PathVariable String id) {
+		return chat.myMessages(id);
+	}
+
 	@GetMapping("/chat-sessions")
 	public com.restaurant.manager.dto.response.CursorPage<ChatSessionResponse> sessions(com.restaurant.manager.dto.request.ChatQuery query,
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String cursor,

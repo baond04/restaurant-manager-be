@@ -53,17 +53,12 @@ app:
   upload-dir: ${UPLOAD_DIR:uploads} # ảnh món tải lên; Docker gắn volume vào đây
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:no-reply@nhahang.local}} # Gmail chỉ cho gửi từ chính địa chỉ đăng nhập
-  restaurant: # in trên hóa đơn, tạo mã VietQR; đổi bằng biến môi trường khi chạy thật
+  restaurant: # in trên hóa đơn; đổi bằng biến môi trường khi chạy thật
     name: ${RESTAURANT_NAME:Nhà Hàng Cam}
     address: ${RESTAURANT_ADDRESS:Nguyễn Trãi, Thanh Xuân, Hà Nội}
     phone: ${RESTAURANT_PHONE:024 3765 4321}
     tax-code: ${RESTAURANT_TAX_CODE:0109999999}
-    bank-id: ${BANK_ID:MB}
-    bank-account: ${BANK_ACCOUNT:0000123456789}
-    account-name: ${BANK_ACCOUNT_NAME:NHA HANG CAM}
     public-url: ${PUBLIC_URL:http://localhost:5173}
-    webhook-key: ${PAYMENT_WEBHOOK_KEY:}
-    simulate-payment: ${SIMULATE_PAYMENT:false} # tắt: thu ngân kiểm tra app ngân hàng rồi bấm "Đã nhận tiền"
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
   jwt:
